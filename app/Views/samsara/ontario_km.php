@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Km IFTA - Samsara</title>
-    <link href="<?php echo gv_url(); ?>assets/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="<?php echo gv_url(); ?>assets/vendor5/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
     <style>
         body { background: #f4f6f9; }
@@ -24,7 +24,7 @@
                     <h1 class="h3 mb-1"><i class="bi bi-truck me-2"></i>Kilomètres IFTA (Samsara)</h1>
                     <div class="opacity-75">Rapport de kilométrage par camion par juridiction</div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div style="display:flex;align-items:center;gap:0.5rem;" id="iftaCtrls">
                     <label class="small subtle mb-0">Année</label>
                     <select class="form-control form-control-sm" id="iftaYear" style="width:100px;">
                         <?php for ($y = date('Y'); $y >= date('Y') - 5; $y--): ?>
@@ -50,25 +50,37 @@
         </div>
     </div>
 
-    <?php if (empty($isConfigured)): ?>
-    <div class="alert alert-warning">
-        <i class="bi bi-exclamation-triangle me-2"></i>
-        <strong>Token API Samsara non configuré.</strong>
-        Ajoutez votre token dans <code>application/config/samsara.php</code>.
-    </div>
-    <?php endif; ?>
-
-    <ul class="nav nav-tabs mb-0" id="jurisTabs" role="tablist">
+    <ul class="nav nav-tabs mb-0" id="mainTabs" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link active" id="tab-on" data-jurisdiction="ON" data-bs-toggle="tab" data-bs-target="#pane-on" type="button" role="tab">Ontario</button>
+            <button class="nav-link active" id="tab-km" data-bs-toggle="tab" data-bs-target="#pane-km" type="button" role="tab"><i class="bi bi-truck me-1"></i>Kilométrage</button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="tab-qc" data-jurisdiction="QC" data-bs-toggle="tab" data-bs-target="#pane-qc" type="button" role="tab">Québec</button>
+            <button class="nav-link" id="tab-heures" data-bs-toggle="tab" data-bs-target="#pane-heures" type="button" role="tab"><i class="bi bi-clock-history me-1"></i>Heures de travail</button>
         </li>
     </ul>
 
     <div class="tab-content">
-        <div class="tab-pane fade show active" id="pane-on" role="tabpanel">
+        <div class="tab-pane fade show active" id="pane-km" role="tabpanel">
+
+            <?php if (empty($isConfigured)): ?>
+            <div class="alert alert-warning mt-3">
+                <i class="bi bi-exclamation-triangle me-2"></i>
+                <strong>Token API Samsara non configuré.</strong>
+                Ajoutez votre token dans <code>application/config/samsara.php</code>.
+            </div>
+            <?php endif; ?>
+
+            <ul class="nav nav-tabs mb-0 mt-3" id="jurisTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="tab-on" data-jurisdiction="ON" data-bs-toggle="tab" data-bs-target="#pane-on" type="button" role="tab">Ontario</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tab-qc" data-jurisdiction="QC" data-bs-toggle="tab" data-bs-target="#pane-qc" type="button" role="tab">Québec</button>
+                </li>
+            </ul>
+
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="pane-on" role="tabpanel">
             <div class="card">
                 <div class="card-header bg-white py-3">
                     <strong><i class="bi bi-table me-2 text-primary"></i>Résultats Ontario</strong>
@@ -117,11 +129,69 @@
                     </table>
                 </div>
             </div>
+                </div>
+            </div>
+        </div>
+        <div class="tab-pane fade" id="pane-heures" role="tabpanel">
+            <div class="card">
+                <div class="card-header bg-white py-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <strong><i class="bi bi-clock-history me-2 text-primary"></i>Heures de travail des chauffeurs et aides</strong>
+                            <span class="small subtle ms-2" id="resultCount-heures"></span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <select class="form-control form-control-sm" id="hresMode" style="width:150px;" onchange="toggleHresMode()">
+                                <option value="plage">Plage de dates</option>
+                                <option value="mois">Mois complet</option>
+                            </select>
+                            <span id="hresPlageCtrls" style="display:flex;align-items:center;gap:0.5rem;">
+                                <input type="date" class="form-control form-control-sm" id="hresDateDeb" style="width:140px;">
+                                <span class="small subtle">au</span>
+                                <input type="date" class="form-control form-control-sm" id="hresDateFin" style="width:140px;">
+                            </span>
+                            <span id="hresMoisCtrls" style="display:none;align-items:center;gap:0.5rem;">
+                                <select class="form-control form-control-sm" id="hresYear" style="width:100px;">
+                                    <?php for ($y = date('Y'); $y >= date('Y') - 5; $y--): ?>
+                                        <option value="<?php echo $y; ?>" <?php echo ($y == date('Y')) ? 'selected' : ''; ?>><?php echo $y; ?></option>
+                                    <?php endfor; ?>
+                                </select>
+                                <select class="form-control form-control-sm" id="hresMonth" style="width:130px;">
+                                    <?php
+                                    foreach (($months ?? []) as $num => $label): ?>
+                                        <option value="<?php echo $num; ?>" <?php echo ($num == (int) date('n')) ? 'selected' : ''; ?>><?php echo $label; ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </span>
+                            <button class="btn btn-primary btn-sm" type="button" onclick="loadHeures()"><i class="bi bi-search me-1"></i>Charger</button>
+                            <button class="btn btn-outline-success btn-sm" type="button" onclick="exportHeures('excel')"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+                            <button class="btn btn-outline-danger btn-sm" type="button" onclick="exportHeures('pdf')"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive p-3">
+                    <table class="table table-sm table-bordered align-middle">
+                        <thead>
+                            <tr>
+                                <th style="width:130px;">Date</th>
+                                <th>Nom</th>
+                                <th class="text-center" style="width:120px;">Hre début</th>
+                                <th class="text-center" style="width:120px;">Hre fin</th>
+                                <th class="text-end" style="width:130px;">Nb hres travaillées</th>
+                                <th style="width:60px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbHeures">
+                            <tr><td colspan="6" class="text-center subtle py-4">Choisissez une période puis cliquez sur « Charger ».</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
 </div>
 
-<script src="<?php echo gv_url(); ?>assets/js/jquery.min.js"></script>
+<script src="<?php echo gv_url(); ?>assets/bower_components/jquery/dist/jquery.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 var currentJurisdiction = 'ON';
@@ -216,6 +286,223 @@ function exportExcel() {
 
     window.location.href = '<?php echo gv_url("samsara_ifta/exportExcel"); ?>?year=' + year + '&month=' + month;
 }
+
+// ─── Heures de travail (sanivanday) ───
+
+var HRES_MOIS = ['janv.','févr.','mars','avr.','mai','juin','juill.','août','sept.','oct.','nov.','déc.'];
+var HRES_JOURS = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+
+function toggleHresMode() {
+    var mois = document.getElementById('hresMode').value === 'mois';
+    document.getElementById('hresPlageCtrls').style.display = mois ? 'none' : 'flex';
+    document.getElementById('hresMoisCtrls').style.display = mois ? 'flex' : 'none';
+}
+
+function hresWeekLabel(weekStart) {
+    var d = new Date(weekStart + 'T00:00:00');
+    var e = new Date(d);
+    e.setDate(e.getDate() + 6);
+    return 'Semaine du ' + d.getDate() + ' ' + HRES_MOIS[d.getMonth()] +
+        ' au ' + e.getDate() + ' ' + HRES_MOIS[e.getMonth()] + ' ' + e.getFullYear();
+}
+
+function hresRange() {
+    var dateDeb, dateFin;
+    if (document.getElementById('hresMode').value === 'mois') {
+        var y = parseInt(document.getElementById('hresYear').value, 10);
+        var m = parseInt(document.getElementById('hresMonth').value, 10);
+        var mm = (m < 10 ? '0' : '') + m;
+        dateDeb = y + '-' + mm + '-01';
+        dateFin = y + '-' + mm + '-' + new Date(y, m, 0).getDate();
+    } else {
+        dateDeb = document.getElementById('hresDateDeb').value;
+        dateFin = document.getElementById('hresDateFin').value;
+        if (!dateDeb || !dateFin) { alert('Sélectionnez les deux dates.'); return null; }
+        if (dateFin < dateDeb) { alert('La date de fin doit être après la date de début.'); return null; }
+    }
+    return { dateDeb: dateDeb, dateFin: dateFin };
+}
+
+function hresMinutes(t) {
+    if (!t) { return 0; }
+    var p = String(t).split(':');
+    return (parseInt(p[0], 10) || 0) * 60 + (parseInt(p[1], 10) || 0);
+}
+
+function hresCalc(r) {
+    var min = Math.abs(hresMinutes(r.HreFin) - hresMinutes(r.HreDeb));
+    if (parseInt(r.TypeRh, 10) === 0) {
+        min += Math.abs(hresMinutes(r.HreFin_extra) - hresMinutes(r.HreDeb_extra));
+    }
+    return Math.round((min / 60) * 4) / 4;
+}
+
+function loadHeures() {
+    var range = hresRange();
+    if (!range) { return; }
+
+    var tbody = document.getElementById('tbHeures');
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Chargement...</td></tr>';
+    document.getElementById('resultCount-heures').textContent = '';
+
+    $.ajax({
+        url: '<?php echo gv_url("samsara_ifta/getHeures"); ?>',
+        type: 'POST',
+        dataType: 'json',
+        data: { dateDeb: range.dateDeb, dateFin: range.dateFin }
+    })
+    .done(function(data) {
+        if (data.error) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">' + data.error + '</td></tr>';
+            return;
+        }
+        renderHeures(data.rows || []);
+    })
+    .fail(function(xhr) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">Erreur: ' + (xhr.responseText || xhr.statusText) + '</td></tr>';
+    });
+}
+
+function renderHeures(rows) {
+    var tbody = document.getElementById('tbHeures');
+    if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center subtle py-4">Aucune donnée pour cette période.</td></tr>';
+        return;
+    }
+
+    var html = '';
+    var curEmp = null;
+    var empNom = '';
+    var eTotal = 0;
+    var gTotal = 0;
+
+    function closeEmp() {
+        html += '<tr class="table-warning fw-bold">' +
+            '<td colspan="4">Total ' + empNom + '</td>' +
+            '<td class="text-end" id="empT_' + curEmp + '">' + eTotal.toFixed(2) + '</td>' +
+            '<td></td></tr>';
+        eTotal = 0;
+    }
+
+    rows.forEach(function(r) {
+        if (curEmp !== r.idrh) {
+            if (curEmp !== null) { closeEmp(); }
+            curEmp = r.idrh;
+            empNom = r.nom || '(sans nom)';
+            html += '<tr class="table-secondary"><td colspan="6" class="fw-bold"><i class="bi bi-person me-1"></i>' + empNom + '</td></tr>';
+        }
+        var d = new Date(r.DateJour + 'T00:00:00');
+        var dateLabel = HRES_JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + HRES_MOIS[d.getMonth()];
+        var isAide = parseInt(r.TypeRh, 10) === 1;
+        var xmin = isAide ? 0 : Math.abs(hresMinutes(r.HreFin_extra) - hresMinutes(r.HreDeb_extra));
+        var nb = hresCalc(r);
+        eTotal += nb;
+        gTotal += nb;
+        var cam = r.NOCAMION ? ' <span class="badge text-bg-primary">' + r.NOCAMION + '</span>' : '';
+        var nom = isAide
+            ? '<span class="fst-italic">' + (r.nom || '—') + ' <span class="text-muted small">(aide)</span></span>' + cam
+            : '<strong>' + (r.nom || '—') + '</strong>' + cam;
+        html += '<tr id="hrow_' + r.id + '">' +
+            '<td>' + dateLabel + '</td>' +
+            '<td>' + nom + '</td>' +
+            '<td><input type="time" class="form-control form-control-sm hres-in" data-emp="' + curEmp + '" data-xmin="' + xmin + '" id="hDeb_' + r.id + '" value="' + (r.HreDeb || '').substring(0, 5) + '" onchange="hresRecalcRow(' + r.id + ')"></td>' +
+            '<td><input type="time" class="form-control form-control-sm" id="hFin_' + r.id + '" value="' + (r.HreFin || '').substring(0, 5) + '" onchange="hresRecalcRow(' + r.id + ')"></td>' +
+            '<td class="text-end hres-nb" data-emp="' + curEmp + '" id="nbH_' + r.id + '">' + nb.toFixed(2) + '</td>' +
+            '<td class="text-center"><button type="button" class="btn btn-success btn-sm" title="Enregistrer" onclick="saveHeure(' + r.id + ')"><i class="bi bi-check"></i></button></td>' +
+            '</tr>';
+    });
+    closeEmp();
+
+    html += '<tr class="table-danger fw-bold">' +
+        '<td colspan="4">TOTAL GÉNÉRAL (' + rows.length + ' lignes)</td>' +
+        '<td class="text-end" id="hresTotalG">' + gTotal.toFixed(2) + '</td>' +
+        '<td></td></tr>';
+
+    tbody.innerHTML = html;
+    document.getElementById('resultCount-heures').textContent = rows.length + ' ligne(s)';
+}
+
+function hresRecalcRow(id) {
+    var deb = document.getElementById('hDeb_' + id).value;
+    var fin = document.getElementById('hFin_' + id).value;
+    var xmin = Number(document.getElementById('hDeb_' + id).getAttribute('data-xmin')) || 0;
+    var nb = Math.round(((Math.abs(hresMinutes(fin) - hresMinutes(deb)) + xmin) / 60) * 4) / 4;
+    document.getElementById('nbH_' + id).textContent = nb.toFixed(2);
+    recomputeHeuresTotals();
+}
+
+function saveHeure(id) {
+    var deb = document.getElementById('hDeb_' + id).value;
+    var fin = document.getElementById('hFin_' + id).value;
+    $.ajax({
+        url: '<?php echo gv_url("samsara_ifta/saveHeure"); ?>',
+        type: 'POST',
+        dataType: 'json',
+        data: { id: id, HreDeb: deb, HreFin: fin }
+    })
+    .done(function(data) {
+        if (data.error) { alert(data.error); return; }
+        document.getElementById('nbH_' + id).textContent = Number(data.nbHres).toFixed(2);
+        var row = document.getElementById('hrow_' + id);
+        row.classList.add('table-success');
+        setTimeout(function() { row.classList.remove('table-success'); }, 1200);
+        recomputeHeuresTotals();
+    })
+    .fail(function(xhr) {
+        alert('Erreur: ' + (xhr.responseText || xhr.statusText));
+    });
+}
+
+function recomputeHeuresTotals() {
+    var emps = {};
+    var g = 0;
+    document.querySelectorAll('#tbHeures td.hres-nb').forEach(function(td) {
+        var e = td.getAttribute('data-emp');
+        var v = Number(td.textContent) || 0;
+        emps[e] = (emps[e] || 0) + v;
+        g += v;
+    });
+    Object.keys(emps).forEach(function(k) {
+        var e = document.getElementById('empT_' + k);
+        if (e) { e.textContent = emps[k].toFixed(2); }
+    });
+    var tg = document.getElementById('hresTotalG');
+    if (tg) { tg.textContent = g.toFixed(2); }
+}
+
+function exportHeures(fmt) {
+    var range = hresRange();
+    if (!range) { return; }
+    var url = (fmt === 'pdf')
+        ? '<?php echo gv_url("samsara_ifta/exportHeuresPdf"); ?>'
+        : '<?php echo gv_url("samsara_ifta/exportHeuresExcel"); ?>';
+    window.location.href = url + '?dateDeb=' + range.dateDeb + '&dateFin=' + range.dateFin;
+}
+
+// Masquer les contrôles IFTA quand l'onglet Heures est actif
+document.getElementById('tab-heures').addEventListener('shown.bs.tab', function () {
+    document.getElementById('iftaCtrls').style.display = 'none';
+});
+['tab-km', 'tab-on', 'tab-qc'].forEach(function (id) {
+    document.getElementById(id).addEventListener('shown.bs.tab', function () {
+        document.getElementById('iftaCtrls').style.display = 'flex';
+    });
+});
+
+// Période par défaut : semaine courante (lundi → dimanche)
+(function() {
+    var now = new Date();
+    var day = (now.getDay() + 6) % 7;
+    var deb = new Date(now);
+    deb.setDate(now.getDate() - day);
+    var fin = new Date(deb);
+    fin.setDate(deb.getDate() + 6);
+    function iso(d) {
+        return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+    document.getElementById('hresDateDeb').value = iso(deb);
+    document.getElementById('hresDateFin').value = iso(fin);
+})();
 </script>
 </body>
 </html>

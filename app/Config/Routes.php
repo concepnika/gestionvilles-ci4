@@ -412,6 +412,10 @@ $routes->add('web/cron_gps_poll', 'WebChauffeur::cron_gps_poll');
 $routes->add('samsara_ifta', 'SamsaraIfta::index');
 $routes->add('samsara_ifta/getData', 'SamsaraIfta::getData');
 $routes->add('samsara_ifta/exportExcel', 'SamsaraIfta::exportExcel');
+$routes->add('samsara_ifta/getHeures', 'SamsaraIfta::getHeures');
+$routes->add('samsara_ifta/saveHeure', 'SamsaraIfta::saveHeure');
+$routes->add('samsara_ifta/exportHeuresExcel', 'SamsaraIfta::exportHeuresExcel');
+$routes->add('samsara_ifta/exportHeuresPdf', 'SamsaraIfta::exportHeuresPdf');
 
 // ─── API tablettes Sanivan (port de Co_Rest_Sani — phase 1) ───────────
 // Pas de filtre compatauth : les tablettes s'authentifient par paramètres
