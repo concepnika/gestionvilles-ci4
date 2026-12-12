@@ -411,7 +411,11 @@ class SanivanModel extends CompatModel
   protected $transportCamion = 0;
   protected $collecte = 0;
   protected $Transport = 0;
-  protected $transportVille = array();
+  /** @var array $anomaliesCam anomalies de la journee du camion courant */
+  protected $anomaliesCam = array();
+  /** @var string|null punch chauffeur min/max du camion (repli si camionjour incomplet) */
+  protected $rhDebMin = null;
+  protected $rhFinMax = null;
   protected $AllDayCamion;
   protected $optSys;
   function __construct()
@@ -430,88 +434,133 @@ class SanivanModel extends CompatModel
    *
    * @return void
    */
+  /**
+   * Convertit une heure 'HH:MM'/'HH:MM:SS' en timestamp.
+   * NULL/vide/'00:00' = non poinconne -> null.
+   */
+  private function hreToTs($v)
+  {
+    $v = trim((string) $v);
+    if ($v === '' || substr($v, 0, 5) === '00:00') {
+      return null;
+    }
+    $ts = strtotime($v);
+    return ($ts === false) ? null : $ts;
+  }
+  /**
+   * Calcul TRANSPORT / COLLECTE du camion : sequence chronologique
+   * d'evenements (bureau -> villes -> depotoirs -> retour bureau).
+   * Les villes sont dedupliquees par info_villes.id (les JOIN
+   * sanivan_rh / info_depotoire multiplient les lignes) et les jambes
+   * chainees depuis la fin de l'etape precedente.
+   */
   private function setTransportCam($result)
   {
-    //Chauffeur, NOCAMION,  KiloDeb,  KiloFin, KM,
-    //Fuel, HreDeb, HreFin, HrsTravCam, idchauffeurs, HELPERS_1, HELPERS_2, HELPERS_3, HELPERS_4,
-    //HreTravRH, HreVilleDeb, HreVilleFin, HreTravVille, FinDepotoire, idcam, ID, TypeRh, idrh,idvilles
-    //---------------------------------------------------------
-    /** @var int $iter */
-    $iter = 0;
-    /** @var string $nocamion */
-    $nocamion = '';
-    /** @var int $idville */
-    $idville = '';
-    /** @var int $idcedule */
-    $idcedule = '';
-    /** @var string $HreVilleFin */
-    $HreDepFin = '';
-    $lastrow = $result->getNumRows();
+    // Regrouper par info_villes.id, dans l'ordre chronologique de
+    // la requete (ORDER BY HreVilleDeb), avec les visites depotoir
+    // de chaque ville triees par debut.
+    $villes = array();
     foreach ($result->getResult() as $row) {
-      $nocamion = $row->NOCAMION;
       $this->HreDebCam = $row->HreDeb;
       $this->HreFinCam = $row->HreFin;
-      $tonnage = floatval(str_replace(',', '.', $row->Tonnage));
-      if ((is_float($tonnage)) and ($idcedule != $row->ID)) {
-        $this->Tonnage += $tonnage;
+      if ($row->idinfoville === null) {
+        continue; // cedule sans punch ville
       }
-      $to_time = strtotime($row->HreVilleFin);
-      $from_time = strtotime($row->HreVilleDeb);
-      $minutes = round(abs($to_time - $from_time) / 60, 2);
-      $this->collecte += $minutes;
-      //if ((is_float($minutes)) and ($idcedule != $row->ID)) {
-      //    $this->collecte += $minutes;
-      //    $idcedule = $row->ID;
-      //}
-      //$HreVilleFin = $row->HreVilleFin;
-      //if (trim($row->FinDepotoire) != '') {
-      //    $HreVilleFin = $row->FinDepotoire;
-      //}
-      //------------------ Ville Transport
-      $to_time = strtotime($row->HreDeb);
-      $from_time = strtotime($row->HreVilleDeb);
-      $this->transportVille[] = $row->Transport_RDF + $row->Transport_DEP;
-      if ($row->Transport_RDF == 0) {
-        $to_time = strtotime($row->HreVilleDeb);
-        $from_time = strtotime($HreDepFin);
-        $minutes = 0;
-        if (($to_time) and ($from_time)) {
-          $minutes = round(abs($to_time - $from_time) / 60, 2);
+      if (! isset($villes[$row->idinfoville])) {
+        $villes[$row->idinfoville] = array(
+          'deb' => $row->HreVilleDeb,
+          'fin' => $row->HreVilleFin,
+          'nom' => $row->NomVille,
+          'deps' => array(),
+        );
+      }
+      if ($row->iddep !== null && ! isset($villes[$row->idinfoville]['deps'][$row->iddep])) {
+        $villes[$row->idinfoville]['deps'][$row->iddep] = array(
+          'debut' => $row->DepDeb,
+          'fin'   => $row->DepFin,
+          'nom'   => $row->NomDepotoire,
+        );
+      }
+    }
+
+    $transportMin = 0.0;
+    $collecteMin = 0.0;
+    $prevFin = $this->hreToTs($this->HreDebCam);
+    if ($prevFin === null) {
+      $rh = $this->hreToTs($this->rhDebMin);
+      if ($rh !== null) {
+        $prevFin = $rh;
+        $this->HreDebCam = $this->rhDebMin;
+        $this->anomaliesCam[] = 'Depart camion non enregistre (camionjour) - calcule avec le punch chauffeur (' . $this->rhDebMin . ')';
+      } else {
+        $this->anomaliesCam[] = 'Heure de depart du camion non enregistree (camionjour)';
+      }
+    }
+
+    foreach ($villes as $v) {
+      $nomV = $v['nom'] !== null && $v['nom'] !== '' ? $v['nom'] : '(ville inconnue)';
+      $vDeb = $this->hreToTs($v['deb']);
+      $vFin = $this->hreToTs($v['fin']);
+      if ($vDeb === null || $vFin === null) {
+        $this->anomaliesCam[] = "Ville $nomV : heures de collecte incompletes ({$v['deb']} - {$v['fin']})";
+        continue;
+      }
+      if ($vFin < $vDeb) {
+        $this->anomaliesCam[] = "Ville $nomV : fin de collecte ({$v['fin']}) avant le debut ({$v['deb']})";
+      }
+      // Jambe entrante : fin etape precedente -> arrivee en ville
+      if ($prevFin !== null) {
+        $leg = ($vDeb - $prevFin) / 60;
+        if ($leg < 0) {
+          $this->anomaliesCam[] = "Ville $nomV : arrivee {$v['deb']} avant la fin de l'etape precedente - jambe ignoree";
+          $leg = 0;
         }
-        $this->transportVille[] = $minutes;
+        $transportMin += $leg;
       }
-      if ($row->numero_ligne == $lastrow) {
-        $this->transportVille[] = (($row->Transport_TO_RDF == null) ? 0 : intval($row->Transport_TO_RDF));
+      $collecteMin += max(0, ($vFin - $vDeb) / 60);
+      $prevFin = $vFin;
+      // Visites depotoir : fin de collecte (ou fin dep. precedent) -> fin depotoir
+      foreach ($v['deps'] as $dep) {
+        $nomD = trim((string) $dep['nom']);
+        $dFin = $this->hreToTs($dep['fin']);
+        if ($dFin === null) {
+          $this->anomaliesCam[] = "Depotoir $nomD ($nomV) : heure de fin non enregistree - trajet inclus dans la jambe suivante";
+          continue;
+        }
+        $depLeg = ($dFin - $prevFin) / 60;
+        if ($depLeg < 0) {
+          $this->anomaliesCam[] = "Depotoir $nomD ($nomV) : fin {$dep['fin']} avant l'etape precedente - trajet ignore";
+          $depLeg = 0;
+        }
+        $transportMin += $depLeg;
+        $prevFin = $dFin;
       }
-      $minutes = round(abs($to_time - $from_time) / 60, 2);
-      //if ($iter == 0) {
-      //    $this->transportVille[$iter] = round($minutes / 60, 2);
-      //    $idville = $row->idvilles;
-      //    $idcedule = $row->ID;
-      //} else if (($idville == $row->idvilles) and ($idcedule != $row->ID)) {
-      //    $to_time = strtotime($row->HreVilleFin);
-      //    $from_time = strtotime($row->HreVilleDeb);
-      //    $minutes = round(abs($to_time - $from_time) / 60, 2);
-      //    $this->transportVille[$iter - 1] += round($minutes / 60, 2);
-      //} else {
-      //    $to_time = strtotime($row->HreVilleFin);
-      //    $from_time = strtotime($row->HreVilleDeb);
-      //    $minutes = round(abs($to_time - $from_time) / 60, 2);
-      //    $this->transportVille[$iter] = round($minutes / 60, 2);
-      //    $idville = $row->idvilles;
-      //}
-      //---------------------
-      //$this->transportVille[] = $minutes;
-      $HreDepFin = $row->FinDepotoire;
     }
-    $transport = 0;
-    foreach ($this->transportVille as $value) {
-      $transport += intval($value);
+
+    // Jambe de retour : derniere fin connue -> retour camion
+    // (repli sur le punch chauffeur si camionjour.HreFin absent)
+    $camFin = $this->hreToTs($this->HreFinCam);
+    if ($camFin === null) {
+      $rh = $this->hreToTs($this->rhFinMax);
+      if ($rh !== null) {
+        $camFin = $rh;
+        $this->HreFinCam = $this->rhFinMax;
+        $this->anomaliesCam[] = 'Retour camion non enregistre (camionjour) - calcule avec le punch chauffeur (' . $this->rhFinMax . ')';
+      } else {
+        $this->anomaliesCam[] = 'Heure de retour du camion non enregistree (camionjour) - trajet de retour non comptabilise';
+      }
     }
-    $transport = round($transport / 60, 2);
-    $this->Transport = $transport;
-    $this->collecte = round($this->collecte / 60, 2);
-    //----------------------------------------------------------
+    if ($camFin !== null && $prevFin !== null) {
+      $leg = ($camFin - $prevFin) / 60;
+      if ($leg < 0) {
+        $this->anomaliesCam[] = 'Retour camion avant la fin de la derniere etape - jambe ignoree';
+      } else {
+        $transportMin += $leg;
+      }
+    }
+
+    $this->Transport = round($transportMin / 60, 2);
+    $this->collecte = round($collecteMin / 60, 2);
   }
   /**
    * @param string $cam
@@ -522,38 +571,29 @@ class SanivanModel extends CompatModel
   private function CalculDayTransportCam($cam, $date)
   {
     $dteactive = $this->db->escape($date);
-    $strSQL = "SELECT DISTINCT ROW_NUMBER() OVER (ORDER BY id) AS numero_ligne, 
-                  (SELECT CONCAT(Prenom, ' ', Nom) FROM reshumaine WHERE reshumaine.id = cedules.idchauffeurs) AS Chauffeur,
-                  camionjour.NOCAMION, cedules.remplace_cam, cedules.NOCAMION as camcedule,
-LEFT((SELECT Nom FROM typecamion WHERE typecamion.id = 
-				(SELECT camions.TypeCamion FROM camions WHERE camions.NoCamion = camionjour.NOCAMION)), 2) AS TypeCam,                  
-						camionjour.KiloDeb, camionjour.KiloFin, (camionjour.KiloFin - camionjour.KiloDeb) AS KM,
-                  camionjour.Fuel,camionjour.HreDeb, camionjour.HreFin, LEFT( TIMEDIFF(camionjour.HreFin,camionjour.HreDeb), 5) as HrsTravCam,cedules.idchauffeurs, cedules.HELPERS_1, cedules.HELPERS_2, cedules.HELPERS_3, cedules.HELPERS_4, 
-
-                  LEFT( TIMEDIFF(sanivan_rh.HreFin,sanivan_rh.HreDeb), 5) AS HreTravRH,
-                  info_villes.HreDeb AS HreVilleDeb,info_villes.HreFin AS HreVilleFin,
-                  if( ROW_NUMBER() OVER (ORDER BY id) > 1, '0', 
-                  ROUND( TIME_TO_SEC( TIMEDIFF(info_villes.HreDeb, camionjour.HreDeb)) / 60, 1)) AS Transport_RDF,
-                                  
-                  LEFT( TIMEDIFF(info_villes.HreFin,info_villes.HreDeb), 5) AS HreTravVille,
-			              if(info_depotoire.fin IS NULL, '0', info_depotoire.fin) AS FinDepotoire, 
-			              if(info_depotoire.fin IS NULL, '0',
-ROUND( TIME_TO_SEC( TIMEDIFF(info_depotoire.fin, info_villes.HreFin)))) / 60 AS Transport_DEP,
-if(info_depotoire.fin IS NULL, '0',
-ROUND(TIME_TO_SEC(TIMEDIFF(camionjour.HreFin, info_depotoire.fin)))) / 60 AS Transport_TO_RDF,
-
-							  camionjour.id AS idcam,info_depotoire.Tonnage,
-			               cedules.ID, sanivan_rh.TypeRh,sanivan_rh.id AS idrh, cedules.idvilles
+    // Sequence chrono : villes dedupliquees en PHP par info_villes.id,
+    // visites depotoir attachees a leur ville (ORDER BY dep.debut).
+    $strSQL = "SELECT camionjour.NOCAMION, camionjour.HreDeb, camionjour.HreFin,
+                  info_villes.id AS idinfoville, info_villes.HreDeb AS HreVilleDeb, info_villes.HreFin AS HreVilleFin,
+                  (SELECT ville.Nom FROM ville WHERE ville.id = info_villes.idville) AS NomVille,
+                  info_depotoire.id AS iddep, info_depotoire.debut AS DepDeb, info_depotoire.fin AS DepFin,
+                  info_depotoire.Depotoire AS NomDepotoire,
+                  cedules.ID AS idcedule
 	                FROM cedules LEFT JOIN info_villes ON cedules.ID = info_villes.idcedule
-                  LEFT  JOIN sanivan_rh ON  cedules.ID = sanivan_rh.idcedule
 							    LEFT  JOIN camionjour ON cedules.NOCAMION = camionjour.NOCAMION
                   LEFT  JOIN info_depotoire ON info_villes.id =info_depotoire.idinfoville
 			            WHERE cedules.DateJour = $dteactive AND camionjour.DateJour = $dteactive AND 
 (cedules.NOCAMION = $cam or cedules.remplace_cam = $cam )       
-                  ORDER BY info_villes.HreDeb";
+                  ORDER BY info_villes.HreDeb, info_villes.id, info_depotoire.debut";
     $result = $this->db->query($strSQL);
     $this->Tonnage = 0;
-    $this->transportVille = array();
+    $this->anomaliesCam = array();
+    // Repli : punchs du chauffeur (TypeRh=0) si camionjour incomplet
+    $rh = $this->db->query("SELECT MIN(sr.HreDeb) AS rhDebMin, MAX(sr.HreFin) AS rhFinMax
+        FROM sanivan_rh sr INNER JOIN cedules c ON sr.idcedule = c.ID
+        WHERE c.DateJour = $dteactive AND (c.NOCAMION = $cam OR c.remplace_cam = $cam) AND sr.TypeRh = 0")->getRow(0);
+    $this->rhDebMin = ($rh) ? $rh->rhDebMin : null;
+    $this->rhFinMax = ($rh) ? $rh->rhFinMax : null;
     $this->setTransportCam($result);
     // Recalculer le tonnage avec une requête propre (le JOIN sanivan_rh duplique les lignes)
     $tonRow = $this->db->query("SELECT IFNULL(SUM(REPLACE(info_depotoire.Tonnage, ',', '.')), 0) AS totalTonnage
@@ -1269,7 +1309,7 @@ ROUND(TIME_TO_SEC(TIMEDIFF(camionjour.HreFin, info_depotoire.fin)))) / 60 AS Tra
       $collect = 0;
       $this->collecte = 0;
       $this->Transport = 0;
-      $this->transportVille = array();
+      $this->anomaliesCam = array();
       $cam = $this->db->escape($rowcam->NOCAMION);
       // Vérifier si le chauffeur est un broker avant le calcul
       $brokerChk = $this->db->query("SELECT IFNULL((SELECT reshumaine.isbroker FROM reshumaine 
@@ -1441,7 +1481,13 @@ ROUND(TIME_TO_SEC(TIMEDIFF(camionjour.HreFin, info_depotoire.fin)))) / 60 AS Tra
         } else {
           $returnval .= '<td colspan="13" align="center">Informations sur autres ligne du camion<label style="width:70px;color:darkred;">' . $row->NOCAMION . '</label> </td>';
         }
-        $returnval .= '</tr>' . $this->getRHDay($dateactive, $trIter, $row);
+        $returnval .= '</tr>';
+        if (! empty($this->anomaliesCam)) {
+          $returnval .= '<tr class="warning"><td align="center"><span class="glyphicon glyphicon-warning-sign" style="color:#d9534f;font-size:16px;" aria-hidden="true"></span></td>'
+            . '<td colspan="12" style="background-color:#fcf8e3;color:#8a6d3b;font-size:13px;text-align:left;"><b>Anomalies camion ' . $rowcam->NOCAMION . ' :</b> '
+            . implode(' &bull; ', array_map('htmlspecialchars', $this->anomaliesCam)) . '</td></tr>';
+        }
+        $returnval .= $this->getRHDay($dateactive, $trIter, $row);
         $revenuVal = number_format((float)$this->AllDayCamion->getItem($row->NOCAMION)->getRevenu(), 2, '.', '');
         $netVal = number_format((float)$this->AllDayCamion->getItem($row->NOCAMION)->getNet(), 2, '.', '');
         $returnval .= "<script>$('#Revenu_" . $rowcam->id . "').text('" . $revenuVal . "');$('#RevNet_" . $rowcam->id . "').text('" . $netVal . "');</script>";
