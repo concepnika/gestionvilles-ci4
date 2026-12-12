@@ -23,6 +23,8 @@ class CreationcdModel extends CompatModel
   protected $JourDeSemaine  = array
                 ( 'DIM', 'LUN', 'MAR',
                             'MER', 'JEU', 'VEN', 'SAM' ) ;
+  /** @var array|null Cache des produits (typededechet) — évite N requêtes identiques par page */
+  protected $_allProduitsCache = null;
   function __construct() {
     parent::__construct();
     
@@ -891,10 +893,11 @@ where  c.isdeleted = 0 and c.nocamion <> ''
   {
     /** @var string $returnval */
     $returnval = '';
-    /** @var string $strSQL */
-    $strSQL = "SELECT Nom FROM typededechet order by Nom";
-    $typededechet = $this->db->query($strSQL);
-    foreach($typededechet->getResult() as $row)
+    if ($this->_allProduitsCache === null)
+    {
+      $this->_allProduitsCache = $this->db->query("SELECT Nom FROM typededechet order BY Nom")->getResult();
+    }
+    foreach($this->_allProduitsCache as $row)
     {
       $selected = (($produit == $row->Nom)? ' selected ' : '');
       $returnval .= '<option value="'.$row->Nom.'" '.$selected .'>'.$row->Nom.'</option>';

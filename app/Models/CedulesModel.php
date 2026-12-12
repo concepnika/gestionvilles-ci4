@@ -25,6 +25,16 @@ class CedulesModel extends CompatModel
               ( 'DIM', 'LUN', 'MAR',
                           'MER', 'JEU', 'VEN', 'SAM' ) ;
   protected $activeVille = 0;
+  /** @var array|null Cache des produits (typededechet) — évite N requêtes identiques par page */
+  protected $_allProduitsCache = null;
+  /** @var array Cache des comptes de polylines par idcedule (preload batch) */
+  protected $_polyCountCache = [];
+  /** @var array Cache des listes de polylines par idcedule (preload batch, max 3 par cedule) */
+  protected $_polyListCache = [];
+  /** @var array|null Cache des superviseurs (reshumaine) — evite 2 requetes a chaque appel */
+  protected $_supsCache = null;
+  /** @var array Cache de la visibilite superviseurs par datejour */
+  protected $_supVisCache = [];
   //----------------------------
 	function __construct() {
 		parent::__construct();
@@ -196,6 +206,36 @@ class CedulesModel extends CompatModel
 
         return $returnval;
     }
+  /**
+   * Precharge en une seule requete les comptes et les listes (max 3)
+   * de polylines pour tous les idcedules d'une journee. Remplace les
+   * requetes N+1 executees par ligne dans getLignesCedule.
+   *
+   * @param array $ceduleIds Liste des c.ID a precharger
+   * @return void
+   */
+  private function preloadCedulePolylines(array $ceduleIds)
+  {
+    $this->_polyCountCache = [];
+    $this->_polyListCache  = [];
+    if (empty($ceduleIds)) return;
+    $ids = implode(',', array_map('intval', array_unique($ceduleIds)));
+    // Comptes par cedule (une requete au lieu de N)
+    $res = $this->db->query("SELECT idcedule, COUNT(*) AS nb FROM cedule_polylines WHERE idcedule IN ($ids) GROUP BY idcedule");
+    foreach ($res->getResult() as $r)
+    {
+      $this->_polyCountCache[(int)$r->idcedule] = (int)$r->nb;
+    }
+    // Listes (max 3 par cedule) avec jointures secteurs (une requete au lieu de N)
+    $res = $this->db->query("SELECT cp.idcedule, cp.ordre, pv.id, pv.nom, pv.idville, s.id AS idsecteur, s.Nom AS nomsecteur FROM cedule_polylines cp INNER JOIN polilyne_ville pv ON cp.idpolyline = pv.id LEFT JOIN secteurs s ON pv.idsecteur = s.id WHERE cp.idcedule IN ($ids) ORDER BY cp.idcedule, cp.ordre");
+    foreach ($res->getResult() as $poly)
+    {
+      $idc = (int)$poly->idcedule;
+      if (! isset($this->_polyListCache[$idc])) $this->_polyListCache[$idc] = [];
+      if (count($this->_polyListCache[$idc]) < 3) $this->_polyListCache[$idc][] = $poly;
+    }
+  }
+
   /**
    *
    * @param object $resultLine
@@ -428,26 +468,16 @@ class CedulesModel extends CompatModel
         }
                 $ArrRow[$iterRow] .= '<td  align="left" id="tdaide_' . $row->HELPERS_1 . '_' . $row->ID . '" '.(($from == 8)? '' : 'ondrop="dropaide(event,' . $row->ID . ')" draggable="true" ondragstart="drag(event)"  ondragover="allowDrop(event)"').'  style="line-height:15px;width: 150px;font-size: 14px;' . $backColor .
                     '"><div class="btn-group" style="margin-left:2px;width: 150px;"> ' . $showaide . '</div></td>';
-                // Récupérer le nombre de polylines sélectionnées
-                $strSQL = "SELECT COUNT(*) as nb FROM cedule_polylines WHERE idcedule = " . $row->ID;
-                $nbPolylines = $this->db->query($strSQL)->getRow()->nb;
-
-                // Récupérer les noms des polylines sélectionnées avec leur ID
-                $strSQL = "SELECT pv.id, pv.nom, pv.idville, s.id as idsecteur, s.Nom as nomsecteur
-               FROM cedule_polylines cp
-               INNER JOIN polilyne_ville pv ON cp.idpolyline = pv.id
-               LEFT JOIN secteurs s ON pv.idsecteur = s.id
-               WHERE cp.idcedule = " . $row->ID . "
-               ORDER BY cp.ordre
-               LIMIT 3";
-                $idcedule = $row->ID;
-                $polylines = $this->db->query($strSQL);
+                // Polylines : lecture depuis le preload batch (2 requetes pour
+                // toute la journee au lieu de 2 par ligne cedule).
+                $idcedule = (int) $row->ID;
+                $nbPolylines = $this->_polyCountCache[$idcedule] ?? 0;
                 $listPolylines = '';
                 $count = 0;
                 $idsecteur = 0;
                 $nomsecteur = '';
 
-                foreach ($polylines->getResult() as $poly) {
+                foreach ($this->_polyListCache[$idcedule] ?? [] as $poly) {
                     // Prendre le secteur de la première polyline
                     if ($count == 0) {
                         $idsecteur = $poly->idsecteur;
@@ -489,26 +519,16 @@ class CedulesModel extends CompatModel
       }
       else
       {
-                // Récupérer le nombre de polylines sélectionnées
-                $strSQL = "SELECT COUNT(*) as nb FROM cedule_polylines WHERE idcedule = " . $row->ID;
-                $nbPolylines = $this->db->query($strSQL)->getRow()->nb;
-
-                // Récupérer les noms des polylines sélectionnées avec leur ID
-                $strSQL = "SELECT pv.id, pv.nom, pv.idville, s.id as idsecteur, s.Nom as nomsecteur
-               FROM cedule_polylines cp
-               INNER JOIN polilyne_ville pv ON cp.idpolyline = pv.id
-               LEFT JOIN secteurs s ON pv.idsecteur = s.id
-               WHERE cp.idcedule = " . $row->ID . "
-               ORDER BY cp.ordre
-               LIMIT 3";
-                $idcedule = $row->ID;
-                $polylines = $this->db->query($strSQL);
+                // Polylines : lecture depuis le preload batch (2 requetes pour
+                // toute la journee au lieu de 2 par ligne cedule).
+                $idcedule = (int) $row->ID;
+                $nbPolylines = $this->_polyCountCache[$idcedule] ?? 0;
                 $listPolylines = '';
                 $count = 0;
                 $idsecteur = 0;
                 $nomsecteur = '';
 
-                foreach ($polylines->getResult() as $poly) {
+                foreach ($this->_polyListCache[$idcedule] ?? [] as $poly) {
                     // Prendre le secteur de la première polyline
                     if ($count == 0) {
                         $idsecteur = $poly->idsecteur;
@@ -593,9 +613,20 @@ class CedulesModel extends CompatModel
    */
   private function EnsureSuperviseurColumn()
   {
-    if ($this->db->tableExists('grp_cedules') and ! $this->db->fieldExists('idsuperviseur', 'grp_cedules'))
+    // Verification de schema une fois par jour (cache): evite les
+    // SHOW TABLES/COLUMNS a chaque chargement de page.
+    if (cache('schema_grp_cedules_idsuperviseur')) return;
+    try
     {
-      $this->db->query("ALTER TABLE grp_cedules ADD COLUMN idsuperviseur INT NULL DEFAULT NULL");
+      if (! $this->db->fieldExists('idsuperviseur', 'grp_cedules'))
+      {
+        $this->db->query("ALTER TABLE grp_cedules ADD COLUMN idsuperviseur INT NULL DEFAULT NULL");
+      }
+      cache()->save('schema_grp_cedules_idsuperviseur', 1, 86400);
+    }
+    catch (\Throwable $e)
+    {
+      // Table absente ou droits ALTER manquants : ne pas bloquer la page.
     }
   }
   /**
@@ -607,6 +638,7 @@ class CedulesModel extends CompatModel
    */
   public function GetSuperviseursCedule()
   {
+    if ($this->_supsCache !== null) return $this->_supsCache;
     /** @var array $sups */
     $sups = array(
       array('id' => -1, 'nom' => 'Charles Daoust',  'prenom' => 'Charles', 'famille' => 'Daoust'),
@@ -628,6 +660,7 @@ class CedulesModel extends CompatModel
         $sups[$idx]['id'] = $row->id;
       }
     }
+    $this->_supsCache = $sups;
     return $sups;
   }
   /**
@@ -656,13 +689,24 @@ class CedulesModel extends CompatModel
    */
   private function EnsureSupVisTable()
   {
-    if (! $this->db->tableExists('cedules_supvis'))
+    // Verification de schema une fois par jour (cache): evite le
+    // SHOW TABLES a chaque chargement de page.
+    if (cache('schema_cedules_supvis')) return;
+    try
     {
-      $this->db->query("CREATE TABLE cedules_supvis (
-                          datejour DATE NOT NULL,
-                          supidx INT NOT NULL,
-                          visible INT NOT NULL DEFAULT 1,
-                          PRIMARY KEY (datejour, supidx))");
+      if (! $this->db->tableExists('cedules_supvis'))
+      {
+        $this->db->query("CREATE TABLE cedules_supvis (
+                            datejour DATE NOT NULL,
+                            supidx INT NOT NULL,
+                            visible INT NOT NULL DEFAULT 1,
+                            PRIMARY KEY (datejour, supidx))");
+      }
+      cache()->save('schema_cedules_supvis', 1, 86400);
+    }
+    catch (\Throwable $e)
+    {
+      // Droits CREATE manquants ou autre : ne pas bloquer la page.
     }
   }
   /**
@@ -676,6 +720,7 @@ class CedulesModel extends CompatModel
    */
   private function GetSupVisibilite($datejour)
   {
+    if (isset($this->_supVisCache[$datejour])) return $this->_supVisCache[$datejour];
     /** @var array $vis */
     $vis = array(1, 1);
     $this->EnsureSupVisTable();
@@ -690,6 +735,7 @@ class CedulesModel extends CompatModel
         $vis[intval($row->supidx)] = intval($row->visible);
       }
     }
+    $this->_supVisCache[$datejour] = $vis;
     return $vis;
   }
   /**
@@ -712,6 +758,9 @@ class CedulesModel extends CompatModel
     $this->db->query("INSERT INTO cedules_supvis (datejour, supidx, visible)
                         VALUES ($dte, ".intval($supidx).", $vis)
                         ON DUPLICATE KEY UPDATE visible = $vis");
+    // Invalide le cache de visibilite pour que la lecture suivante
+    // voie le nouvel etat dans la meme requete.
+    unset($this->_supVisCache[$datejour]);
   }
   /**
    * Superviseurs dont la ligne separatrice est affichee (cases du menu
@@ -1151,10 +1200,11 @@ class CedulesModel extends CompatModel
   {
     /** @var string $returnval */
     $returnval = '';
-    /** @var string $strSQL */
-    $strSQL = "SELECT Nom FROM typededechet order by Nom";
-    $typededechet = $this->db->query($strSQL);
-    foreach($typededechet->getResult() as $row)
+    if ($this->_allProduitsCache === null)
+    {
+      $this->_allProduitsCache = $this->db->query("SELECT Nom FROM typededechet order BY Nom")->getResult();
+    }
+    foreach($this->_allProduitsCache as $row)
     {
       $selected = (($produit == $row->Nom)? ' selected ' : '');
       $returnval .= '<option value="'.$row->Nom.'" '.$selected .'>'.$row->Nom.'</option>';
@@ -1185,6 +1235,9 @@ class CedulesModel extends CompatModel
   {
     // Un seul INSERT ... SELECT : ajoute les aides de la journee absents
     // de suivis (avant : 1 SELECT + jusqu'a N SELECT/INSERT par aide).
+    // Ecriture amortie: au plus une fois par minute (cache). Synchronise
+    // entre usagers via la cle de cache (tous partagent la meme table).
+    if (cache('inserhelper_today')) return;
     $strSQL = "INSERT INTO suivis (datejour, idrh)
                SELECT DISTINCT CURDATE(), c.HELPERS_1
                FROM cedules c
@@ -1196,6 +1249,7 @@ class CedulesModel extends CompatModel
                        WHERE s.datejour = CURDATE()
                          AND s.idrh = c.HELPERS_1)";
     $this->db->query($strSQL);
+    cache()->save('inserhelper_today', 1, 60);
   }
     /**
      * Récupère les polylines pour un secteur/ville donné sous forme d'options HTML
@@ -1453,6 +1507,8 @@ class CedulesModel extends CompatModel
     $sups = array();
     /** @var array $colBands */
     $colBands = array();
+    /** @var array $allCeduleIds IDs de cedules collectees pour le preload polylines */
+    $allCeduleIds = array();
     /** @var int $totalCells */
     $totalCells = 0;
     if ($useBands)
@@ -1561,6 +1617,7 @@ class CedulesModel extends CompatModel
           foreach ($resultLine->getResult() as $ligne)
           {
             $bands[$this->SupBandIndex($ligne->idsup, $sups)][] = $ligne;
+            if ($ligne->ID) $allCeduleIds[] = (int) $ligne->ID;
           }
           // Le remplissage doit respecter le nombre de cellules de la
           // section: 7 pour REAR END, 6 pour ROBOT (sinon les lignes
@@ -1576,6 +1633,9 @@ class CedulesModel extends CompatModel
     //---------------------------------------------------------------------------------------------------------------------------------------
     if ($useBands)
     {
+      // Precharge les polylines de toutes les cedules en 2 requetes
+      // (remplace les 2 requetes N+1 executees par ligne de cedule).
+      $this->preloadCedulePolylines($allCeduleIds);
       // Emission en 2e passe: les bandes superviseurs sont alignees sur
       // toutes les colonnes (les lignes separatrices occupent toute la
       // largeur du tableau).
