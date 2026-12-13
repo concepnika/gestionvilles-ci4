@@ -1578,31 +1578,22 @@ function escapeHtml(text) {
         if (!window.__autoBearing) window.TruckMap.resetBearing();
     };
 
-    // ✅ Configuration avec serveurs de tuiles multiples pour éviter les erreurs 403
     var layerOsm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 20, attribution: "© OpenStreetMap", subdomains: ['a','b','c'],
         errorTileUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
     });
 
-    // ✅ Alternative OpenStreetMap (serveur français HOT)
     var layerOsmFr = L.tileLayer("https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", {
         maxZoom: 20, attribution: "© OpenStreetMap France", subdomains: ['a','b']
-    });
-
-    // ✅ CartoDB (très fiable, pas de restrictions)
-    var layerCarto = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        maxZoom: 20, attribution: "© CartoDB © OpenStreetMap", subdomains: ['a','b','c','d']
     });
 
     var layerSat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 20, attribution: "© Esri"
     });
 
-    // Par défaut: CartoDB (plus fiable)
-    layerCarto.addTo(map);
+    layerOsm.addTo(map);
 
     L.control.layers({
-        "CartoDB": layerCarto,
         "OpenStreetMap": layerOsm,
         "OSM France": layerOsmFr,
         "Satellite Esri": layerSat
