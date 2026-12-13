@@ -1545,6 +1545,11 @@ function escapeHtml(text) {
         rotateControl: false
     }).setView([45.399276, -74.077881], 17);
 
+    // Exposer l'instance Leaflet : les fonctions top-level (loadDynamicPolylines,
+    // createAddressMarkers, ...) référencent « map », sinon le navigateur le
+    // résout vers le <div id="map"> (accès nommé) -> « t.addLayer is not a function ».
+    window.map = map;
+
     map.on('zoomstart', function() { userZoomLocked = true; });
 
     /* ===== Rotation de la carte (leaflet-rotate) ============================= */
