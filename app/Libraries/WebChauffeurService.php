@@ -271,6 +271,74 @@ class WebChauffeurService
     }
 
     /**
+     * MAT en attente (GET_MAT_PENDING, action 48) : suivis idstatut=2 non
+     * fermés — camions ayant terminé leur journée avec du matériel à
+     * domper. Version web : TOUS les camions (le chauffeur de transport
+     * en vide plusieurs).
+     */
+    public function getPendingMat()
+    {
+        return $this->db->query(
+            "SELECT id, nocamion, datestart, TypeDechet FROM suiviscamion
+              WHERE idstatut = 2 AND dateend IS NULL AND datestart <= CURDATE()
+              ORDER BY datestart, nocamion"
+        )->getResultArray();
+    }
+
+    /**
+     * Domper le MAT (POST_DUMP_MAT, action 49) : crée l'info_depotoire
+     * sur la journée de ramassage du camion puis ferme le suivi.
+     * Retourne ['ok' => true, 'iddep' => N] ou ['error' => message].
+     */
+    public function dumpMat($idsuivi, $depotoire, $tonnage, $ticket = '', $hre = '')
+    {
+        $idsuivi = (int) $idsuivi;
+        $suivi   = $this->db->query(
+            "SELECT id, nocamion, datestart, TypeDechet FROM suiviscamion
+              WHERE id = {$idsuivi} AND idstatut = 2 AND dateend IS NULL LIMIT 1"
+        )->getRow();
+        if ($suivi === null) {
+            return ['error' => 'Suivi MAT introuvable ou déjà fermé'];
+        }
+
+        $cam       = $this->db->escape($suivi->nocamion);
+        $dteStart  = $this->db->escape(substr((string) $suivi->datestart, 0, 10));
+        $depotoire = $this->db->escape($depotoire);
+        $tonnage   = str_replace(',', '.', $this->db->escape($tonnage !== '' ? $tonnage : '0'));
+        $ticket    = $this->db->escape($ticket);
+        $hre       = $this->db->escape($hre !== '' ? $hre : date('H:i'));
+
+        // Rattache au dernier ramassage du jour où le MAT a été pris,
+        // sinon à la dernière info_ville connue du camion.
+        $iv = $this->db->query(
+            "SELECT iv.id FROM info_villes iv
+               INNER JOIN cedules c ON iv.idcedule = c.ID
+              WHERE c.DateJour = {$dteStart} AND (c.NOCAMION = {$cam} OR c.remplace_cam = {$cam})
+              ORDER BY iv.HreDeb DESC, iv.id DESC LIMIT 1"
+        )->getRow()
+        ?? $this->db->query(
+            "SELECT iv.id FROM info_villes iv
+               INNER JOIN cedules c ON iv.idcedule = c.ID
+              WHERE c.NOCAMION = {$cam} OR c.remplace_cam = {$cam}
+              ORDER BY c.DateJour DESC, iv.id DESC LIMIT 1"
+        )->getRow();
+        if ($iv === null) {
+            return ['error' => 'Aucune journée de ramassage trouvée pour ce camion'];
+        }
+
+        $this->db->query(
+            "INSERT INTO info_depotoire (idinfoville, Depotoire, Tonnage, Ticket, fin, IsAvecMat)
+             VALUES ({$iv->id}, {$depotoire}, {$tonnage}, {$ticket}, {$hre}, b'0')"
+        );
+        $iddep = $this->db->insertID();
+        $this->db->query(
+            "UPDATE suiviscamion SET dateend = " . $this->db->escape(date('Y-m-d H:i:s')) . " WHERE id = {$suivi->id}"
+        );
+
+        return ['ok' => true, 'iddep' => $iddep];
+    }
+
+    /**
      * POST_VILLE (action 19) – Met à jour un champ d'info_villes.
      */
     public function postVilleField($id, $champ, $value)

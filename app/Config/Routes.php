@@ -398,6 +398,7 @@ $routes->add('web/api_post_all_depot', 'WebChauffeur::api_post_all_depot');
 $routes->add('web/api_add_ville', 'WebChauffeur::api_add_ville');
 $routes->add('web/api_reload_villes', 'WebChauffeur::api_reload_villes');
 $routes->add('web/api_upload_ticket', 'WebChauffeur::api_upload_ticket');
+$routes->add('web/api_dump_mat', 'WebChauffeur::api_dump_mat');
 $routes->add('web/api_change_cedule', 'WebChauffeur::api_change_cedule');
 $routes->add('web/api_zone_toggle', 'WebChauffeur::api_zone_toggle');
 $routes->add('web/api_inzone_history', 'WebChauffeur::api_inzone_history');

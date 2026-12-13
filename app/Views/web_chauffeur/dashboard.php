@@ -223,6 +223,65 @@ ob_start();
 
 </div>
 
+<?php if ( ! empty($matPending)): ?>
+<!-- ═══ MAT À DOMPER (même popup que sani_ipad) ═══ -->
+<div class="modal fade" id="matPendingModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header" style="background:DarkRed;color:#fff;">
+                <h4 class="modal-title">MAT À DOMPER</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p style="font-weight:bold;">
+                    Ces camions ont terminé leur journée avec du matériel à bord —
+                    ils doivent être vidés avant de commencer.
+                </p>
+                <?php foreach ($matPending as $m): ?>
+                <div class="mat-row" data-idsuivi="<?php echo (int) $m['id']; ?>"
+                     style="border:2px solid #000;border-radius:8px;padding:8px;margin-bottom:10px;">
+                    <div style="font-size:18px;font-weight:bold;color:DarkBlue;">
+                        Camion <?php echo htmlspecialchars($m['nocamion']); ?> —
+                        <?php echo htmlspecialchars($m['TypeDechet']); ?>
+                        <span style="font-weight:normal;">
+                            depuis le <?php echo htmlspecialchars(substr((string) $m['datestart'], 0, 10)); ?>
+                        </span>
+                    </div>
+                    <div class="row" style="margin-top:6px;">
+                        <div class="col-5">
+                            <select class="form-control mat-depot" style="background:Yellow;font-weight:bold;">
+                                <option value="">Choisir dépotoir</option>
+                                <?php foreach (($matDepotoires ?? []) as $d): ?>
+                                    <option value="<?php echo htmlspecialchars($d['Nom']); ?>">
+                                        <?php echo htmlspecialchars($d['Nom']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-3">
+                            <input type="number" step="0.01" class="form-control mat-tonnage"
+                                   placeholder="Tonnage" style="background:Yellow;" />
+                        </div>
+                        <div class="col-4">
+                            <input type="file" class="mat-photo" accept="image/*" capture="environment"
+                                   style="font-size:12px;" />
+                        </div>
+                    </div>
+                    <div style="margin-top:6px;">
+                        <button type="button" class="btn btn-success btn-mat-dump">Domper + enregistrer</button>
+                        <span class="mat-error" style="color:Red;font-weight:bold;display:none;"></span>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Plus tard</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php
 $content = ob_get_clean();
 
@@ -352,6 +411,61 @@ $(function(){
     });
 });
 </script>';
+
+if ( ! empty($matPending)) {
+$foot_extra .= '
+<script>
+$(function(){
+    // ─── MAT À DOMPER (même popup que sani_ipad) ───
+    $("#matPendingModal").modal("show");
+
+    $(document).on("click", ".btn-mat-dump", function(){
+        var $row = $(this).closest(".mat-row");
+        var $btn = $(this);
+        var $err = $row.find(".mat-error");
+        var depot = $row.find(".mat-depot").val();
+        $err.hide();
+        if (!depot) {
+            $err.text("Choisissez un dépotoir.").show();
+            return;
+        }
+        $btn.prop("disabled", true).text("Enregistrement...");
+        $.post("/web/api_dump_mat", {
+            idsuivi:   $row.data("idsuivi"),
+            Depotoire: depot,
+            Tonnage:   $row.find(".mat-tonnage").val(),
+            Ticket:    "",
+            Hre:       ""
+        }).done(function(resp){
+            if (!resp || !resp.ok) {
+                $err.text((resp && resp.error) ? resp.error : "Erreur").show();
+                $btn.prop("disabled", false).text("Domper + enregistrer");
+                return;
+            }
+            // Photo du billet (optionnelle) sur le dépotoir créé
+            var f = $row.find(".mat-photo")[0];
+            if (f && f.files && f.files[0]) {
+                var fd = new FormData();
+                fd.append("file", f.files[0]);
+                fd.append("referenceId", resp.iddep);
+                fd.append("villeId", "");
+                $.ajax({ url: "/web/api_upload_ticket", type: "POST",
+                         data: fd, processData: false, contentType: false });
+            }
+            $row.fadeOut(300, function(){
+                $(this).remove();
+                if (!$("#matPendingModal .mat-row").length) {
+                    $("#matPendingModal").modal("hide");
+                }
+            });
+        }).fail(function(){
+            $err.text("Erreur serveur").show();
+            $btn.prop("disabled", false).text("Domper + enregistrer");
+        });
+    });
+});
+</script>';
+}
 
 echo view('web_chauffeur/layout', array(
     'content'    => $content,

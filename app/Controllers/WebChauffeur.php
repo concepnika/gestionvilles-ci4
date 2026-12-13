@@ -345,6 +345,10 @@ class WebChauffeur extends BaseController
             $idSamsara = '';
         }
 
+        // MAT en attente : camions avec suivi idstatut=2 non fermé —
+        // même popup que sani_ipad (le chauffeur web en vide plusieurs).
+        $matPending = $this->web->getPendingMat();
+
         return $this->outPage(view('web_chauffeur/dashboard', [
             'cedules'       => $cedules,
             'activeCedule'  => $activeCedule,
@@ -359,6 +363,8 @@ class WebChauffeur extends BaseController
             'idSamsara'     => $idSamsara,
             'nom'           => $this->sess('web_nom'),
             'today'         => $today,
+            'matPending'    => $matPending,
+            'matDepotoires' => $matPending ? $this->web->getListDepotoires() : [],
         ]));
     }
 
@@ -1699,6 +1705,29 @@ class WebChauffeur extends BaseController
 
         $this->web->saveDepotTicket($idDepotoire, $ticketUrl);
         return $this->outJson(['ok' => true, 'ticket' => $ticketUrl]);
+    }
+
+    /**
+     * POST – Domper le MAT (popup « MAT à domper » du dashboard) :
+     * crée le dépotoir sur la journée du ramassage et ferme le suivi.
+     * Même flux que sani_ipad (POST_DUMP_MAT, action 49).
+     */
+    public function api_dump_mat()
+    {
+        if ($r = $this->checkAuth()) {
+            return $r;
+        }
+        $result = $this->web->dumpMat(
+            (string) $this->request->getPost('idsuivi'),
+            (string) $this->request->getPost('Depotoire'),
+            (string) $this->request->getPost('Tonnage'),
+            (string) $this->request->getPost('Ticket'),
+            (string) $this->request->getPost('Hre')
+        );
+        if (isset($result['error'])) {
+            return $this->outJson(['ok' => false] + $result);
+        }
+        return $this->outJson($result);
     }
 
     /**
