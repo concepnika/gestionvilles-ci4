@@ -62,6 +62,8 @@ class SaniRest extends BaseController
     private const GET_POLYLINE_CAM_TODAY = 45;
     private const GET_AUTORISATION_SPECTATEUR = 46;
     private const GET_POLYLINE_DYNAMIQUE = 47;
+    private const GET_MAT_PENDING = 48;
+    private const POST_DUMP_MAT = 49;
 
     private SaniRestService $svc;
     private int $httpCode = 400;
@@ -606,6 +608,64 @@ class SaniRest extends BaseController
                     return $this->respond('Aucune donnée trouvée', 400);
                 }
                 return $this->respond($data, 200);
+
+            // MAT en attente : dernier suivi idstatut=2 non ferme (dateend NULL)
+            // = camion qui a termine sa derniere journee de ramassage avec
+            // du materiel a bord -> le chauffeur doit d'abord aller le domper.
+            case self::GET_MAT_PENDING:
+                $cam = $this->db->escape($this->req('nocamion'));
+                $mat = $this->db->query(
+                    "SELECT id, nocamion, datestart, TypeDechet FROM suiviscamion
+                      WHERE nocamion = $cam AND idstatut = 2 AND dateend IS NULL
+                      ORDER BY datestart DESC LIMIT 1"
+                )->getRow();
+                return $this->respond($mat ?? new \stdClass(), 200);
+
+            // Domper le MAT : cree l'info_depotoire sur la derniere journee
+            // de ramassage du camion, puis ferme le suivi (dateend = maintenant).
+            case self::POST_DUMP_MAT:
+                $idsuivi = (int) $this->req('idsuivi');
+                $suivi = $this->db->query(
+                    "SELECT id, nocamion, datestart, TypeDechet FROM suiviscamion
+                      WHERE id = $idsuivi AND idstatut = 2 AND dateend IS NULL LIMIT 1"
+                )->getRow();
+                if ($suivi === null) {
+                    return $this->respond(['error' => 'Suivi MAT introuvable ou deja ferme'], 400);
+                }
+                $cam = $this->db->escape($suivi->nocamion);
+                $dteStart = $this->db->escape(substr((string) $suivi->datestart, 0, 10));
+                $depotoire = $this->db->escape($this->req('Depotoire'));
+                $tonnage = str_replace(',', '.', $this->db->escape($this->req('Tonnage')));
+                $ticket = $this->db->escape($this->req('Ticket'));
+                $hre = $this->db->escape($this->req('Hre') ?: date('H:i'));
+
+                // Rattache au dernier ramassage du jour ou le MAT a ete pris,
+                // sinon a la derniere info_ville connue du camion.
+                $iv = $this->db->query(
+                    "SELECT iv.id FROM info_villes iv
+                       INNER JOIN cedules c ON iv.idcedule = c.ID
+                      WHERE c.DateJour = $dteStart AND (c.NOCAMION = $cam OR c.remplace_cam = $cam)
+                      ORDER BY iv.HreDeb DESC, iv.id DESC LIMIT 1"
+                )->getRow()
+                ?? $this->db->query(
+                    "SELECT iv.id FROM info_villes iv
+                       INNER JOIN cedules c ON iv.idcedule = c.ID
+                      WHERE c.NOCAMION = $cam OR c.remplace_cam = $cam
+                      ORDER BY c.DateJour DESC, iv.id DESC LIMIT 1"
+                )->getRow();
+                if ($iv === null) {
+                    return $this->respond(['error' => 'Aucune journee de ramassage trouvee pour ce camion'], 400);
+                }
+
+                $this->db->query(
+                    "INSERT INTO info_depotoire (idinfoville, Depotoire, Tonnage, Ticket, fin, IsAvecMat)
+                     VALUES ({$iv->id}, $depotoire, $tonnage, $ticket, $hre, b'0')"
+                );
+                $iddep = $this->db->insertID();
+                $this->db->query(
+                    "UPDATE suiviscamion SET dateend = " . $this->db->escape(date('Y-m-d H:i:s')) . " WHERE id = {$suivi->id}"
+                );
+                return $this->respond(['ok' => true, 'iddep' => $iddep], 200);
         }
 
         return $this->respond(['error' => 'Action inconnue'], 400);

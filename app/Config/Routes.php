@@ -417,6 +417,17 @@ $routes->add('samsara_ifta/saveHeure', 'SamsaraIfta::saveHeure');
 $routes->add('samsara_ifta/exportHeuresExcel', 'SamsaraIfta::exportHeuresExcel');
 $routes->add('samsara_ifta/exportHeuresPdf', 'SamsaraIfta::exportHeuresPdf');
 
+// ─── Punch simple chauffeur → SaniDepo (nouveau, sans équivalent Legacy) ───
+$routes->get('sanidepo', 'SaniDepo::index');
+$routes->post('sanidepo/login', 'SaniDepo::login');
+$routes->get('sanidepo/logout', 'SaniDepo::logout');
+$routes->get('sanidepo/jour', 'SaniDepo::jour');
+$routes->get('sanidepo/getCam/(:any)', 'SaniDepo::getCam/$1');
+$routes->get('sanidepo/depotoires', 'SaniDepo::depotoires');
+$routes->post('sanidepo/saveCamion', 'SaniDepo::saveCamion');
+$routes->post('sanidepo/saveDep', 'SaniDepo::saveDep');
+$routes->post('sanidepo/saveDump', 'SaniDepo::saveDump');
+
 // ─── API tablettes Sanivan (port de Co_Rest_Sani — phase 1) ───────────
 // Pas de filtre compatauth : les tablettes s'authentifient par paramètres
 // (CodeUser/password) comme dans Legacy.
