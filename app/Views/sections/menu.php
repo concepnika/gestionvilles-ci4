@@ -127,6 +127,12 @@
         </li>
         <li class="divider"></li>
         <li>
+          <a href="<?php echo gv_url('rolloff/transbo'); ?>">
+            <i class='fa fa-exchange' style='font-size:24px'></i>&nbsp;&nbsp;Gestion des Transbordements
+          </a>
+        </li>
+        <li class="divider"></li>
+        <li>
 
           <a href="/sanivan/calcam?statut=all">
             <i class='fa fa-calendar' style='font-size:24px'></i>&nbsp;&nbsp;Calendrier des suivis Camions

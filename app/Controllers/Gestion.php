@@ -2849,7 +2849,7 @@ class Gestion extends BaseController
         							                <th class="cellule" align="center">&nbsp;&nbsp;&nbsp;&nbsp;</th>
                                       <th class="cellule" align="center">&nbsp;&nbsp;&nbsp;&nbsp;</th>
                                     </tr>';
-                    $data['listdict'] = $this->cedules->GetTypeDechets($tablename, $table);
+                    $data['listdict'] = $this->cedules->GetDictionnaire($tablename, $table);
                     break;
                 case 7:
                     $tablename = ' depotoire ';
@@ -3457,6 +3457,37 @@ class Gestion extends BaseController
             echo view('sanivan/list_polyline', $data);
     }
 
+    public function savePolylineTitle()
+    {
+        $id = $this->request->getPost('id');
+        $title = trim((string) $this->request->getPost('title'));
+
+        if (! is_string($id) || ! ctype_digit($id) || (int) $id < 1) {
+            return $this->response->setStatusCode(400)
+                ->setJSON(['ok' => false, 'error' => 'Identifiant de polyline invalide.']);
+        }
+        if ($title === '' || mb_strlen($title) > 110) {
+            return $this->response->setStatusCode(400)
+                ->setJSON(['ok' => false, 'error' => 'Le titre est obligatoire et ne doit pas dépasser 110 caractères.']);
+        }
+
+        $builder = $this->db->table('polilyne_ville');
+        if (! $builder->where('id', (int) $id)->countAllResults()) {
+            return $this->response->setStatusCode(404)
+                ->setJSON(['ok' => false, 'error' => 'Polyline introuvable.']);
+        }
+
+        $updated = $this->db->table('polilyne_ville')
+            ->where('id', (int) $id)
+            ->update(['nom' => $title]);
+        if (! $updated) {
+            log_message('error', 'Impossible de modifier le titre de la polyline {id}.', ['id' => $id]);
+            return $this->response->setStatusCode(500)
+                ->setJSON(['ok' => false, 'error' => 'La sauvegarde du titre a échoué.']);
+        }
+
+        return $this->response->setJSON(['ok' => true, 'title' => $title]);
+    }
 
     public function getReduitPoly($id)
     {    

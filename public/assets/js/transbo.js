@@ -1,0 +1,255 @@
+'use strict';
+
+const transboBaseUrl = document.body.dataset.baseUrl || '';
+const transboHasWeight = document.body.dataset.hasWeight === '1';
+
+async function transboRequest(path, method = 'GET', data = null) {
+    const options = { method, headers: { Accept: 'application/json' } };
+    if (data !== null) {
+        options.headers['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
+        options.body = new URLSearchParams(data);
+    }
+    const response = await fetch(transboBaseUrl + path, options);
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+        throw new Error(response.ok ? 'Réponse serveur invalide.' : 'Session expirée ou accès refusé.');
+    }
+    const result = await response.json();
+    if (!response.ok || result.ok !== true) {
+        throw new Error(result.error || 'La requête a échoué.');
+    }
+    return result;
+}
+
+function closeDialog(id) {
+    document.getElementById(id).close();
+}
+
+function showRequestError(error) {
+    window.alert(error.message || 'Une erreur est survenue.');
+}
+
+async function createTransfer() {
+    const type = document.getElementById('newWasteType').value;
+    if (!type) return;
+    try {
+        await transboRequest('rolloff/transbo/create', 'POST', { type });
+        window.location.reload();
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+async function setDedicatedBox(id, box) {
+    try {
+        await transboRequest('rolloff/transbo/' + id + '/box', 'POST', { box });
+        window.location.reload();
+    } catch (error) {
+        showRequestError(error);
+        window.location.reload();
+    }
+}
+
+async function updateTransferType() {
+    const id = document.getElementById('editTransferId').value;
+    const type = document.getElementById('editWasteType').value;
+    try {
+        await transboRequest('rolloff/transbo/' + id + '/type', 'POST', { type });
+        window.location.reload();
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+async function addTruck() {
+    const select = document.getElementById('newTruck');
+    if (!select.value) return;
+    try {
+        await transboRequest('rolloff/transbo/trucks', 'POST', { truck: select.value });
+        window.location.reload();
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+async function deletePendingTruck(lineId) {
+    if (!window.confirm('Retirer ce camion de la liste des contenants à vider?')) return;
+    try {
+        await transboRequest('rolloff/transbo/trucks/' + lineId, 'DELETE');
+        window.location.reload();
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+function dragTransferBox(event) {
+    const item = event.currentTarget;
+    event.dataTransfer.setData('application/json', JSON.stringify({
+        box: item.dataset.box,
+        commandId: item.dataset.commandId,
+        commandNumber: item.dataset.commandNumber,
+        weight: item.dataset.weight
+    }));
+    event.dataTransfer.effectAllowed = 'move';
+}
+
+function allowTransferDrop(event) {
+    event.preventDefault();
+    event.currentTarget.classList.add('drag-over');
+}
+
+function leaveTransferDrop(event) {
+    event.currentTarget.classList.remove('drag-over');
+}
+
+function dropToTransfer(event, transferId) {
+    event.preventDefault();
+    event.currentTarget.classList.remove('drag-over');
+    let item;
+    try {
+        item = JSON.parse(event.dataTransfer.getData('application/json'));
+    } catch (error) {
+        return;
+    }
+    document.getElementById('dropTransferId').value = transferId;
+    document.getElementById('dropBox').value = item.box;
+    document.getElementById('dropBoxLabel').value = item.box;
+    document.getElementById('dropCommandId').value = item.commandId || 0;
+    document.getElementById('dropCommandLabel').value = item.commandNumber || '';
+    document.getElementById('dropWeight').value = item.weight && item.weight !== '0' ? item.weight : '';
+    document.getElementById('dropAmount').value = item.box === 'remorque' ? '75,00' : '150,00';
+    document.getElementById('dropType').textContent = event.currentTarget.dataset.transferType || '';
+    document.getElementById('dropDialog').showModal();
+}
+
+async function saveTransferLine() {
+    const weight = transboHasWeight ? document.getElementById('dropWeight').value.trim().replace(',', '.') : '0';
+    const amount = document.getElementById('dropAmount').value.trim().replace(',', '.');
+    if (transboHasWeight && (weight === '' || !Number.isFinite(Number(weight)) || Number(weight) < 0)) {
+        window.alert('Veuillez entrer un poids approximatif valide.');
+        return;
+    }
+    if (amount === '' || !Number.isFinite(Number(amount)) || Number(amount) < 0) {
+        window.alert('Veuillez entrer un montant valide.');
+        return;
+    }
+    try {
+        await transboRequest('rolloff/transbo/lines', 'POST', {
+            transfer: Number(document.getElementById('dropTransferId').value),
+            box: document.getElementById('dropBox').value,
+            command: Number(document.getElementById('dropCommandId').value),
+            weight,
+            amount
+        });
+        closeDialog('dropDialog');
+        window.location.reload();
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+async function editTransfer(id) {
+    try {
+        const result = await transboRequest('rolloff/transbo/' + id + '/lines');
+        document.getElementById('editTransferId').value = id;
+        const typeSelect = document.getElementById('editWasteType');
+        const currentType = result.transfer ? result.transfer.typedechet : '';
+        const matchingType = Array.from(typeSelect.options).find(option => option.textContent === currentType);
+        if (matchingType) typeSelect.value = matchingType.value;
+        document.getElementById('transferLines').replaceChildren();
+        for (const line of result.lines) {
+            const row = document.createElement('tr');
+            const box = document.createElement('td');
+            box.textContent = line.boite;
+            const material = document.createElement('td');
+            material.textContent = line.materiau || '';
+            row.append(box, material);
+            row.append(createEditableCell(line.id, 'amount', line.montant));
+            if (result.hasWeight) row.append(createEditableCell(line.id, 'weight', line.poids));
+            const action = document.createElement('td');
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-sm btn-outline-danger';
+            remove.textContent = 'Retirer';
+            remove.addEventListener('click', () => deleteTransferLine(line.id, id));
+            action.append(remove);
+            row.append(action);
+            document.getElementById('transferLines').append(row);
+        }
+        const totals = result.totals || {};
+        const footer = document.getElementById('transferTotals');
+        footer.replaceChildren();
+        const totalRow = document.createElement('tr');
+        const title = document.createElement('th');
+        title.colSpan = 2;
+        title.textContent = 'Total (' + (totals.nb_lignes || 0) + ' items)';
+        const amount = document.createElement('th');
+        amount.textContent = Number(totals.montant || 0).toFixed(2);
+        totalRow.append(title, amount);
+        if (result.hasWeight) {
+            const weight = document.createElement('th');
+            weight.textContent = Number(totals.tonnage || 0).toFixed(2);
+            totalRow.append(weight);
+        }
+        totalRow.append(document.createElement('th'));
+        footer.append(totalRow);
+        const dialog = document.getElementById('editDialog');
+        if (!dialog.open) dialog.showModal();
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+function createEditableCell(lineId, field, value) {
+    const cell = document.createElement('td');
+    const wrapper = document.createElement('div');
+    wrapper.className = 'input-group input-group-sm';
+    const input = document.createElement('input');
+    input.className = 'form-control';
+    input.inputMode = 'decimal';
+    input.value = value ?? '';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'btn btn-outline-success';
+    save.textContent = 'OK';
+    save.addEventListener('click', () => updateTransferLine(lineId, field, input.value));
+    wrapper.append(input, save);
+    cell.append(wrapper);
+    return cell;
+}
+
+async function updateTransferLine(lineId, field, value) {
+    const number = value.trim().replace(',', '.');
+    if (number === '' || !Number.isFinite(Number(number)) || Number(number) < 0) {
+        window.alert(field === 'weight' ? 'Poids invalide.' : 'Montant invalide.');
+        return;
+    }
+    const route = field === 'weight' ? 'weight' : 'amount';
+    const key = field === 'weight' ? 'weight' : 'amount';
+    try {
+        await transboRequest('rolloff/transbo/lines/' + lineId + '/' + route, 'POST', { [key]: number });
+        await editTransfer(Number(document.getElementById('editTransferId').value));
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+async function deleteTransferLine(lineId, transferId) {
+    if (!window.confirm('Retirer cette ligne du transfert?')) return;
+    try {
+        await transboRequest('rolloff/transbo/lines/' + lineId, 'DELETE');
+        await editTransfer(transferId);
+    } catch (error) {
+        showRequestError(error);
+    }
+}
+
+async function deleteTransfer(id) {
+    if (!window.confirm('Supprimer ce transfert? Les lignes doivent d’abord être retirées.')) return;
+    try {
+        await transboRequest('rolloff/transbo/' + id, 'DELETE');
+        window.location.reload();
+    } catch (error) {
+        showRequestError(error);
+    }
+}

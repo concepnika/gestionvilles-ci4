@@ -2946,7 +2946,8 @@ function showPolylineSingle(idpolyline, nom, idville) {
 		return;
 	}
 
-	$('#spSecteurNameCedule, #spSecteurName').text(nom || 'Parcours');
+	var currentTitle = $('#Titre_' + idpolyline).val();
+	$('#spSecteurNameCedule, #spSecteurName').text(currentTitle || nom || 'Parcours');
 
 	// Charger Leaflet si nécessaire puis afficher la polyline
 	ensureLeafletLoaded().then(function () {
@@ -3197,6 +3198,20 @@ function ShowHideVilleSecteur(value) {
   }
 
 }
+var showDeletedDictionnaires = false;
+
+function applyDictionnaireDeletedVisibility() {
+	$('#divDiction input[id^="chkDelete_"]').each(function () {
+		$(this).closest('tr').toggle(showDeletedDictionnaires || !this.checked);
+	});
+	$('#btnToggleDeletedDictionnaires').text(showDeletedDictionnaires ? 'Cacher les supprimés' : 'Afficher les supprimés');
+}
+
+function toggleDictionnaireDeletedRows() {
+	showDeletedDictionnaires = !showDeletedDictionnaires;
+	applyDictionnaireDeletedVisibility();
+}
+
 function ShowDictionnaire(id) {
 	//alert(id);
 	for (iter = 1; iter < 13; iter++) {
@@ -3221,6 +3236,7 @@ function ShowDictionnaire(id) {
 	}).done(function (msg) {
 		//----------------
 		$('#divDiction').html(msg);
+		applyDictionnaireDeletedVisibility();
 	});
 	urlName = "/sanivan/dictionnaires/" + id + "/3";
 	$.ajax({
@@ -3230,6 +3246,23 @@ function ShowDictionnaire(id) {
 	}).done(function (msg) {
 		//----------------
 		$('#divToAdd').html(msg);
+	});
+}
+
+function savePolylineTitle(id) {
+	var title = $('#Titre_' + id).val().trim();
+	$.ajax({
+		type: 'POST',
+		url: '/sanivan/post/polyline-title',
+		data: { id: id, title: title },
+		dataType: 'json'
+	}).done(function (response) {
+		$('#lblNom_' + id).text(response.title);
+	}).fail(function (xhr) {
+		var message = xhr.responseJSON && xhr.responseJSON.error
+			? xhr.responseJSON.error
+			: 'La sauvegarde du titre a échoué.';
+		window.alert(message);
 	});
 }
 
@@ -3248,6 +3281,7 @@ function postDiction(id, notype) {
 		case 5:
 		case 6:
 		case 8:
+		case 12:
 			var urlName = "/sanivan/postdictionnaire/" + isdel + "?id=" + id + "&nom=" + $('#edtNom_' + id).val() + "&notype=" + notype;
 			$.ajax({
 				async: true,
@@ -3262,6 +3296,7 @@ function postDiction(id, notype) {
 				else {
 					$('#isdel_' + id).removeClass("label label-danger");
 				}
+				applyDictionnaireDeletedVisibility();
 			});
 			break;
 
@@ -3286,6 +3321,7 @@ function postDiction(id, notype) {
 				else {
 					$('#isdel_' + id).removeClass("label label-danger");
 				}
+				applyDictionnaireDeletedVisibility();
 			});
 			break;
 
@@ -3318,6 +3354,7 @@ function postDiction(id, notype) {
 				else {
 					$('#issanivan_' + id).removeClass("label label-danger");
 				}
+				applyDictionnaireDeletedVisibility();
 			});
 			break;
 		case 9:
@@ -3340,6 +3377,7 @@ function postDiction(id, notype) {
 				else {
 					$('#isdel_' + id).removeClass("label label-danger");
 				}
+				applyDictionnaireDeletedVisibility();
 			});
 			break;
 		case 10:
@@ -3361,6 +3399,7 @@ function postDiction(id, notype) {
 				else {
 					$('#isdel_' + id).removeClass("label label-danger");
 				}
+				applyDictionnaireDeletedVisibility();
 			});
 			break;
 		case 11:
@@ -3381,6 +3420,7 @@ function postDiction(id, notype) {
 				else {
 					$('#isdel_' + id).removeClass("label label-danger");
 				}
+				applyDictionnaireDeletedVisibility();
 			});
 			break;
 	}

@@ -170,7 +170,25 @@ $routes->add('sanivan/chkhsexist/(:any)/(:num)', 'Gestion::getHSExist/$1/$2');
 $routes->add('sanivan/chkrhexist/(:num)', 'Gestion::getRHExist/$1');
 $routes->add('sanivan/tranfertligne/(:num)/(:num)/(:num)/(:any)', 'Gestion::setTransfertVille/$1/$2/$3/$4');
 $routes->add('sanivan/listpolyline', 'Gestion::showPolyline');
+$routes->post('sanivan/post/polyline-title', 'Gestion::savePolylineTitle');
 $routes->add('sanivan/executeTolerance/(:num)', 'Gestion::getReduitPoly/$1');
+
+// ─── Transbordements (base rdfroutes_daoust) ───
+$routes->group('rolloff/transbo', ['filter' => 'compatauth'], static function ($routes) {
+    $routes->get('/', 'Transbo::index');
+    $routes->get('(:segment)', 'Transbo::index/$1');
+    $routes->post('create', 'Transbo::create');
+    $routes->get('(:num)/lines', 'Transbo::getLines/$1');
+    $routes->post('(:num)/box', 'Transbo::setBox/$1');
+    $routes->post('(:num)/type', 'Transbo::setType/$1');
+    $routes->post('trucks', 'Transbo::addTruck');
+    $routes->delete('trucks/(:num)', 'Transbo::deletePendingTruck/$1');
+    $routes->post('lines', 'Transbo::addLine');
+    $routes->post('lines/(:num)/amount', 'Transbo::updateAmount/$1');
+    $routes->post('lines/(:num)/weight', 'Transbo::updateWeight/$1');
+    $routes->delete('lines/(:num)', 'Transbo::deleteLine/$1');
+    $routes->delete('(:num)', 'Transbo::deleteTransfer/$1');
+});
 $routes->add('sanivan/getsecteurs_by_ville', 'Gestion::getSecteursByVille');
 $routes->add('sanivan/getsecteursbyville', 'Gestion::getSecteursByVille');
 $routes->add('sanivan/getpolylinesbysecteurville', 'Gestion::getPolylinesBySecteurVille');

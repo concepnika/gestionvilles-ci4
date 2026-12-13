@@ -202,6 +202,7 @@
 
 						            <div class="card-body">
                 <button type="button" id="btnShowHide" style="margin-top:5px;margin-bottom: 5px;" onclick="ShowHideNika('divAddDiction')" class="btn btn-info" >Ajouter</button>
+                <button type="button" id="btnToggleDeletedDictionnaires" style="margin-top:5px;margin-bottom: 5px;" onclick="toggleDictionnaireDeletedRows()" class="btn btn-secondary">Afficher les supprimés</button>
                 <div id="divAddDiction"  style="display:none">
                   <form action="/sanivan/adddictionnaire?0" method="post" enctype="multipart/form-data" id="form_0"  name="form_0" >
                       <div id="divToAdd" class="table-responsive-md">
@@ -258,7 +259,8 @@
 
   <script>
     selectedDay = "<?php echo ($ActiveDate ?? '') ?>";
-     
+    applyDictionnaireDeletedVisibility();
+
     //iCheck for checkbox and radio inputs
     $('input[type="checkbox"].minimal, input[type="radio"].minimal').iCheck({
       checkboxClass: 'icheckbox_minimal-blue',

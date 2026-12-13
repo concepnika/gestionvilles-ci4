@@ -80,6 +80,21 @@
         display: flex;
         align-items: center;
     }
+    #divAddRH {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        z-index: 1050;
+        max-width: calc(100vw - 30px);
+        max-height: calc(100vh - 100px);
+        overflow: auto;
+        padding: 20px;
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, .35);
+        transform: translate(-50%, -50%);
+    }
   </style>
   <script src="/assets/css/fontawesome/all.css"></script>
   <script type='text/javascript'>

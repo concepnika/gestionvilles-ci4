@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transbordements</title>
+  <link rel="stylesheet" href="<?= esc(base_url('assets/vendor5/bootstrap.min.css')) ?>">
+  <style>
+    body { padding: 78px 18px 24px; background: #f4f6f9; }
+    .transbo-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+    .transbo-grid { display:grid; grid-template-columns: minmax(0, 1fr) minmax(320px, .9fr); gap:18px; }
+    .transbo-card { background:#fff; border:1px solid #d5d9de; border-radius:5px; padding:16px; overflow-x:auto; }
+    .transbo-card h2 { font-size:1.35rem; margin:0 0 16px; }
+    .drop-target { min-width:155px; padding:8px; border:1px dashed transparent; border-radius:4px; }
+    .drop-target.drag-over { border-color:#198754; background:#e8f5ed; }
+    .draggable-box { cursor:grab; white-space:nowrap; }
+    .transbo-actions { display:flex; gap:6px; flex-wrap:wrap; }
+    dialog { border:0; border-radius:6px; box-shadow:0 8px 32px #0005; width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 32px); padding:0; }
+    dialog::backdrop { background:#0007; }
+    .dialog-content { padding:20px; overflow:auto; max-height:calc(100vh - 32px); }
+    .dialog-header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #ddd; margin-bottom:16px; }
+    .dialog-header h2 { font-size:1.35rem; }
+    @media (max-width: 900px) { .transbo-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body data-base-url="<?= esc(rtrim(base_url(), '/')) ?>/" data-has-weight="<?= $hasWeight ? '1' : '0' ?>">
+  <nav class="navbar navbar-dark bg-dark fixed-top px-3">
+    <a class="navbar-brand" href="<?= esc(base_url('admin')) ?>">GestionVilles</a>
+    <span class="navbar-text text-white">Transbordements</span>
+  </nav>
+
+  <main class="container-fluid">
+    <div class="transbo-header">
+      <h1 class="h3 mb-0">Gestion des transbordements</h1>
+      <a class="btn btn-outline-secondary" href="<?= esc(base_url('admin')) ?>">Retour au tableau de bord</a>
+    </div>
+    <p class="text-muted">Base de données : rdfroutes_daoust — <span id="activeDate"><?= esc($ActiveDate) ?></span></p>
+    <?php if (! $hasWeight): ?><div class="alert alert-warning" role="alert">Le tonnage n’est pas disponible : la colonne <code>transbo_lignes.poids</code> est absente de la base distante. Les transferts et montants restent utilisables.</div><?php endif; ?>
+
+    <div class="transbo-grid">
+      <section class="transbo-card">
+        <h2>Transferts actifs</h2>
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+          <label for="newWasteType" class="form-label mb-0">Ajouter un type de déchet</label>
+          <select class="form-select" id="newWasteType" style="max-width:280px">
+            <option value="">Choisir un type de déchet</option>
+            <?php foreach ($wasteTypes as $key => $label): ?>
+              <option value="<?= esc($key) ?>"><?= esc($label) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <button type="button" class="btn btn-primary" onclick="createTransfer()">Ajouter</button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-bordered table-striped align-middle">
+            <thead><tr><th>Type de déchet</th><th>Contenant dédié</th><th>Boîtes</th><?php if ($hasWeight): ?><th>Tonnage (t)</th><?php endif; ?><th>Actions</th></tr></thead>
+            <tbody>
+            <?php foreach ($transfers as $transfer): ?>
+              <tr>
+                <td class="drop-target" data-transfer-id="<?= (int) $transfer['id'] ?>" data-transfer-type="<?= esc($transfer['typedechet'], 'attr') ?>" ondragover="allowTransferDrop(event)" ondragleave="leaveTransferDrop(event)" ondrop="dropToTransfer(event, <?= (int) $transfer['id'] ?>)">
+                  <strong><?= esc($transfer['typedechet']) ?></strong>
+                </td>
+                <td>
+                  <select class="form-select form-select-sm" onchange="setDedicatedBox(<?= (int) $transfer['id'] ?>, this.value)">
+                    <option value="" <?= empty($transfer['boite']) ? 'selected' : '' ?>>Assigner un contenant</option>
+                    <?php if (! empty($transfer['boite'])): ?>
+                      <option value="<?= esc($transfer['boite'], 'attr') ?>" selected><?= esc($transfer['boite']) ?> (actuel)</option>
+                    <?php endif; ?>
+                    <?php foreach ($availableBoxes as $box): ?>
+                      <option value="<?= esc($box['NoBoite'], 'attr') ?>"><?= esc($box['NoBoite']) ?> (<?= esc($box['TypeBoite']) ?>)</option>
+                    <?php endforeach; ?>
+                  </select>
+                </td>
+                <td class="text-center"><?= (int) $transfer['nb_lignes'] ?></td>
+                <?php if ($hasWeight): ?><td class="text-end"><?= number_format((float) $transfer['tonnage'], 2, ',', ' ') ?></td><?php endif; ?>
+                <td><div class="transbo-actions">
+                  <button type="button" class="btn btn-sm btn-outline-primary" onclick="editTransfer(<?= (int) $transfer['id'] ?>)">Détails</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteTransfer(<?= (int) $transfer['id'] ?>)">Supprimer</button>
+                </div></td>
+              </tr>
+            <?php endforeach; ?>
+            <?php if ($transfers === []): ?><tr><td colspan="<?= $hasWeight ? 5 : 4 ?>" class="text-center text-muted">Aucun transfert actif.</td></tr><?php endif; ?>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="transbo-card">
+        <h2>Contenants et camions à vider</h2>
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+          <label for="newTruck" class="form-label mb-0">Ajouter un camion</label>
+          <select class="form-select" id="newTruck" style="max-width:280px">
+            <option value="">Choisir un camion</option>
+            <?php foreach ($trucks as $truck): ?>
+              <option value="<?= esc($truck['NoCamion'], 'attr') ?>"><?= esc($truck['NoCamion']) ?> (<?= esc($truck['type_nom']) ?>)</option>
+            <?php endforeach; ?>
+          </select>
+          <button type="button" class="btn btn-primary" onclick="addTruck()">Ajouter</button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle">
+            <thead><tr><th>Contenant / camion</th><th>Matériau</th><th>Commande</th></tr></thead>
+            <tbody>
+              <tr><td><span class="btn btn-primary draggable-box" draggable="true" data-box="remorque" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)">Remorque</span></td><td>—</td><td>—</td></tr>
+              <?php foreach ($pendingTrucks as $truck): ?>
+                <tr>
+                  <td><span class="btn btn-info draggable-box" draggable="true" data-box="<?= esc($truck['boite'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)"><?= esc($truck['boite']) ?></span></td>
+                  <td>Camion <?= esc($truck['type_nom']) ?><?= trim((string) $truck['materiau']) !== '' ? ' — ' . esc($truck['materiau']) : '' ?></td>
+                  <td><button class="btn btn-sm btn-outline-danger" type="button" onclick="deletePendingTruck(<?= (int) $truck['id'] ?>)">Retirer</button></td>
+                </tr>
+              <?php endforeach; ?>
+              <?php foreach ($boxes as $box): ?>
+                <tr>
+                  <td><span class="btn btn-outline-secondary draggable-box" draggable="true" data-box="<?= esc($box['NoBoite'], 'attr') ?>" data-command-id="<?= (int) $box['idcommande'] ?>" data-command-number="<?= esc($box['no_demande'], 'attr') ?>" data-weight="<?= esc((string) $box['poids'], 'attr') ?>" ondragstart="dragTransferBox(event)"><?= esc($box['NoBoite']) ?></span></td>
+                  <td><?= esc($box['materiau']) ?></td>
+                  <td><?= esc($box['no_demande'] !== '' ? $box['no_demande'] : (string) $box['idcommande']) ?></td>
+                </tr>
+              <?php endforeach; ?>
+              <?php if ($pendingTrucks === [] && $boxes === []): ?><tr><td colspan="3" class="text-center text-muted">Aucun contenant à vider.</td></tr><?php endif; ?>
+            </tbody>
+          </table>
+        </div>
+        <p class="small text-muted mb-0">Glissez un contenant sur le type de déchet correspondant. <?= $hasWeight ? 'Le poids et le montant seront demandés.' : 'Le montant sera demandé.' ?></p>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="dropDialog">
+    <div class="dialog-content">
+      <div class="dialog-header"><h2>Ajouter au transfert : <span id="dropType"></span></h2><button class="btn-close" type="button" onclick="closeDialog('dropDialog')" aria-label="Fermer"></button></div>
+      <input type="hidden" id="dropTransferId"><input type="hidden" id="dropBox"><input type="hidden" id="dropCommandId">
+      <div class="mb-3"><label class="form-label">Contenant</label><input id="dropBoxLabel" class="form-control" readonly></div>
+      <div class="mb-3"><label class="form-label">N° de commande</label><input id="dropCommandLabel" class="form-control" readonly></div>
+      <?php if ($hasWeight): ?><div class="mb-3"><label class="form-label">Poids approximatif (tonnes)</label><input id="dropWeight" class="form-control" inputmode="decimal"></div><?php endif; ?>
+      <div class="mb-3"><label class="form-label">Montant ($)</label><input id="dropAmount" class="form-control" value="150,00" inputmode="decimal"></div>
+      <div class="d-flex justify-content-end gap-2"><button class="btn btn-secondary" type="button" onclick="closeDialog('dropDialog')">Annuler</button><button class="btn btn-primary" type="button" onclick="saveTransferLine()">Confirmer</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="editDialog">
+    <div class="dialog-content">
+      <div class="dialog-header"><h2>Détails du transfert</h2><button class="btn-close" type="button" onclick="closeDialog('editDialog')" aria-label="Fermer"></button></div>
+      <input type="hidden" id="editTransferId">
+      <div class="row g-2 mb-3">
+        <div class="col-md-6"><label class="form-label" for="editWasteType">Type de déchet</label><select class="form-select" id="editWasteType" onchange="updateTransferType()"><?php foreach ($wasteTypes as $key => $label): ?><option value="<?= esc($key) ?>"><?= esc($label) ?></option><?php endforeach; ?></select></div>
+      </div>
+      <div class="table-responsive"><table class="table table-bordered align-middle"><thead><tr><th>Contenant</th><th>Matériau</th><th>Montant ($)</th><?php if ($hasWeight): ?><th>Poids (t)</th><?php endif; ?><th></th></tr></thead><tbody id="transferLines"></tbody><tfoot id="transferTotals"></tfoot></table></div>
+      <div class="d-flex justify-content-end"><button class="btn btn-secondary" type="button" onclick="closeDialog('editDialog')">Fermer</button></div>
+    </div>
+  </dialog>
+
+  <script src="<?= esc(base_url('assets/js/transbo.js')) ?>"></script>
+</body>
+</html>

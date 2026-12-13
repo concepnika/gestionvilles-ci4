@@ -535,8 +535,12 @@ class CedulesModel extends CompatModel
                         $nomsecteur = $poly->nomsecteur;
                     }
 
+                    $onclickCmd = ((int) $poly->idsecteur > 0)
+                        ? 'showPolylineMapFromCedule(' . (int) $idcedule . ', ' . (int) $poly->idsecteur . ', \'' . htmlspecialchars($poly->nomsecteur, ENT_QUOTES) . '\')'
+                        : 'showPolylineSingle(' . (int) $poly->id . ', \'' . htmlspecialchars($poly->nom, ENT_QUOTES) . '\', ' . (int) $poly->idville . ')';
+
                     $listPolylines .= '<div class="polyline-clickable"
-                        ' . (($from == 8)? '' : 'onclick="showPolylineMapFromCedule(' . (int) $idcedule . ', ' . (int) $idsecteur . ', \'' . htmlspecialchars($nomsecteur, ENT_QUOTES) . '\')"') . '
+                        ' . (($from == 8)? '' : 'onclick="' . $onclickCmd . '"') . '
                         title="Cliquer pour voir sur la carte: ' . htmlspecialchars($poly->nom) . '">
                         <i class="fa fa-map-marker" style="font-size:8px;"></i> ' . htmlspecialchars($poly->nom) . '
                     </div>';
@@ -5568,8 +5572,8 @@ class CedulesModel extends CompatModel
       $delete = "<a style='font-size:24px;color: #F00;' href='javascript:SupprimerPolyline(" . $row->id . ");' title='Supprimer'><i class='fa fa-times btn btn-danger' aria-hidden='true'></i></a>";
       
     /** @var string $edit */
-    $edit = ' <a aria-label="Edit" title="Cliquer pour enregistrer" onclick="postDiction(' . $row->id . ')">
-										    &nbsp;<i class="fa fa-check btn btn-success" style="font-size:16px;"></i>&nbsp;</a>';
+	$edit = ' <a aria-label="Edit" title="Cliquer pour enregistrer" onclick="savePolylineTitle(' . (int) $row->id . ')">
+											&nbsp;<i class="fa fa-check btn btn-success" style="font-size:16px;"></i>&nbsp;</a>';
 
 
             $returnval .= '<tr>
@@ -5591,7 +5595,7 @@ class CedulesModel extends CompatModel
                             </td>
                             <td>
                                 <a href="javascript:void(0)" style="margin-left:10px;display:inline-block;" id="lblNom_' . $row->id . '"
-                                   onclick="showPolylineSingle(' . $row->id . ', \'' . htmlspecialchars($row->nom, ENT_QUOTES) . '\', ' . $row->idville . ')"
+                                   onclick="showPolylineSingle(' . (int) $row->id . ', this.textContent, ' . (int) $row->idville . ')"
                                    title="Afficher le parcours sur la carte">'
                 . htmlspecialchars($row->nom, ENT_QUOTES) .
                 '</a>
