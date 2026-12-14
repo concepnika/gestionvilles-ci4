@@ -435,6 +435,10 @@ $routes->add('samsara_ifta/getHeures', 'SamsaraIfta::getHeures');
 $routes->add('samsara_ifta/saveHeure', 'SamsaraIfta::saveHeure');
 $routes->add('samsara_ifta/exportHeuresExcel', 'SamsaraIfta::exportHeuresExcel');
 $routes->add('samsara_ifta/exportHeuresPdf', 'SamsaraIfta::exportHeuresPdf');
+$routes->add('samsara_ifta/getHeuresRo', 'SamsaraIfta::getHeuresRo');
+$routes->add('samsara_ifta/saveHeureRo', 'SamsaraIfta::saveHeureRo');
+$routes->add('samsara_ifta/exportHeuresRoExcel', 'SamsaraIfta::exportHeuresRoExcel');
+$routes->add('samsara_ifta/exportHeuresRoPdf', 'SamsaraIfta::exportHeuresRoPdf');
 
 // ─── Punch simple chauffeur → SaniDepo (nouveau, sans équivalent Legacy) ───
 $routes->get('sanidepo', 'SaniDepo::index');

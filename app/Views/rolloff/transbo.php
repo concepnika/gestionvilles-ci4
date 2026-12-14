@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Transbordements</title>
   <link rel="stylesheet" href="<?= esc(base_url('assets/vendor5/bootstrap.min.css')) ?>">
+  <link rel="stylesheet" href="<?= esc(base_url('assets/vendor5/glyphicons.css')) ?>">
+  <link rel="stylesheet" href="<?= esc(base_url('assets/font-awesome/css/font-awesome.min.css')) ?>">
   <style>
     body { padding: 78px 18px 24px; background: #f4f6f9; }
     .transbo-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
@@ -24,9 +26,22 @@
   </style>
 </head>
 <body data-base-url="<?= esc(rtrim(base_url(), '/')) ?>/" data-has-weight="<?= $hasWeight ? '1' : '0' ?>">
-  <nav class="navbar navbar-dark bg-dark fixed-top px-3">
-    <a class="navbar-brand" href="<?= esc(base_url('admin')) ?>">GestionVilles</a>
-    <span class="navbar-text text-white">Transbordements</span>
+  <nav class="navbar navbar-dark bg-dark fixed-top">
+    <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#myNavbar">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <?php
+    switch ($privilege ?? 0)
+    {
+      case 1:
+      case 6:
+        echo view('sections/menu_bureau');
+        break;
+      default:
+        echo view('sections/menu');
+    }
+    ?>
+    <span class="navbar-text text-white ms-3">Transbordements</span>
   </nav>
 
   <main class="container-fluid">
@@ -148,6 +163,7 @@
     </div>
   </dialog>
 
+  <script src="<?= esc(base_url('assets/vendor5/bootstrap.bundle.min.js')) ?>"></script>
   <script src="<?= esc(base_url('assets/js/transbo.js')) ?>"></script>
 </body>
 </html>

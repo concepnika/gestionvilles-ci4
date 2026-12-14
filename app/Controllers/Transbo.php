@@ -15,7 +15,9 @@ class Transbo extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
-        return $this->response->setBody(view('rolloff/transbo', (new TransboModel())->getDashboardData($date)));
+        return $this->response->setBody(view('rolloff/transbo', (new TransboModel())->getDashboardData($date) + [
+            'privilege' => $this->session->userdata('privilege'),
+        ]));
     }
 
     public function create(): ResponseInterface
