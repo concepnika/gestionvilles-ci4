@@ -97,6 +97,11 @@ database.default.password =
 database.default.DBDriver = MySQLi
 legacy.webroot = 'E:/Serveur Cloud/GestionVilles'
 mapbox.accessToken = '<jeton pk.…>'
+# Transbordements — base MySQL distante rdfroutes.com (TransboModel)
+database.remote.hostname = 'www.rdfroutes.com'
+database.remote.username = '<usager>'
+database.remote.password = '<mot de passe>'
+database.remote.database = 'rdfroutes_daoust'
 # + samsara.apiKey, samsara.baseUrl, osrm.base, sanivan.uploadDir
 #   (voir MIGRATION.md § ".env")
 ```

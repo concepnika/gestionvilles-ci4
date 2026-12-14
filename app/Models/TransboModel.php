@@ -34,13 +34,12 @@ class TransboModel
 
     public function __construct(?BaseConnection $db = null)
     {
-        $remote = config(Database::class)->remote;
         $connection = [
-            'DSN' => $remote['DSN'] ?? '',
-            'hostname' => $remote['hostname'],
-            'username' => $remote['username'],
-            'password' => $remote['password'],
-            'database' => $remote['database'],
+            'DSN' => '',
+            'hostname' => env('database.remote.hostname', ''),
+            'username' => env('database.remote.username', ''),
+            'password' => env('database.remote.password', ''),
+            'database' => env('database.remote.database', ''),
             'DBDriver' => 'MySQLi',
             'DBPrefix' => '',
             'pConnect' => false,
@@ -56,6 +55,9 @@ class TransboModel
             'numberNative' => false,
             'foundRows' => false,
         ];
+        if ($connection['hostname'] === '' || $connection['database'] === '') {
+            throw new \RuntimeException('Transbordements : variables database.remote.* manquantes dans .env');
+        }
         $this->db = $db ?? Database::connect($connection);
     }
 
