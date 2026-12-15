@@ -101,6 +101,7 @@ function dragTransferBox(event) {
     const item = event.currentTarget;
     event.dataTransfer.setData('application/json', JSON.stringify({
         box: item.dataset.box,
+        materiau: item.dataset.materiau || '',
         commandId: item.dataset.commandId,
         commandNumber: item.dataset.commandNumber,
         weight: item.dataset.weight
@@ -117,6 +118,10 @@ function leaveTransferDrop(event) {
     event.currentTarget.classList.remove('drag-over');
 }
 
+function transboNormalize(str) {
+    return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
 function dropToTransfer(event, transferId) {
     event.preventDefault();
     event.currentTarget.classList.remove('drag-over');
@@ -125,6 +130,16 @@ function dropToTransfer(event, transferId) {
         item = JSON.parse(event.dataTransfer.getData('application/json'));
     } catch (error) {
         return;
+    }
+    // Même garde que dropTransBO (RdfRoutes) : matériau incompatible avec
+    // le type du transbordement -> confirmation avant d'accepter le drop.
+    // Vide ou '99' = type inconnu, pas d'avertissement.
+    const transferType = transboNormalize(event.currentTarget.dataset.transferType);
+    const itemType = transboNormalize(item.materiau);
+    if (itemType !== '' && itemType !== '99' && itemType !== transferType) {
+        if (!window.confirm('Ce type de REBUT est incompatible.\nVoulez-vous TRANSBORDER ce REBUT pareil?')) {
+            return;
+        }
     }
     document.getElementById('dropTransferId').value = transferId;
     document.getElementById('dropBox').value = item.box;

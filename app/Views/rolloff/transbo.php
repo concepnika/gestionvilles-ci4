@@ -118,14 +118,14 @@
             <tbody id="truckRows">
               <?php foreach ($pendingTrucks as $truck): ?>
                 <tr>
-                  <td><span class="btn btn-info draggable-box" draggable="true" data-box="<?= esc($truck['boite'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)"><?= esc($truck['boite']) ?></span></td>
+                  <td><span class="btn btn-info draggable-box" draggable="true" data-box="<?= esc($truck['boite'], 'attr') ?>" data-materiau="<?= esc((string) $truck['materiau'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)"><?= esc($truck['boite']) ?></span></td>
                   <td>Camion <?= esc($truck['type_nom']) ?><?= trim((string) $truck['materiau']) !== '' ? ' — ' . esc($truck['materiau']) : '' ?></td>
                   <td><button class="btn btn-sm btn-outline-danger" type="button" onclick="deletePendingTruck(<?= (int) $truck['id'] ?>)">Retirer</button></td>
                 </tr>
               <?php endforeach; ?>
               <?php foreach ($matTrucks as $truck): ?>
                 <tr>
-                  <td><span class="btn btn-warning draggable-box" draggable="true" data-box="CAM-<?= esc($truck['nocamion'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="<?= esc((string) $truck['QteDechet'], 'attr') ?>" ondragstart="dragTransferBox(event)"><?= esc($truck['nocamion']) ?></span></td>
+                  <td><span class="btn btn-warning draggable-box" draggable="true" data-box="CAM-<?= esc($truck['nocamion'], 'attr') ?>" data-materiau="<?= esc((string) $truck['TypeDechet'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="<?= esc((string) $truck['QteDechet'], 'attr') ?>" ondragstart="dragTransferBox(event)"><?= esc($truck['nocamion']) ?></span></td>
                   <td>Camion <?= esc($truck['type_nom']) ?><?= trim((string) $truck['TypeDechet']) !== '' ? ' — ' . esc($truck['TypeDechet']) : '' ?></td>
                   <td>depuis <?= esc(substr((string) $truck['datestart'], 0, 10)) ?></td>
                 </tr>
