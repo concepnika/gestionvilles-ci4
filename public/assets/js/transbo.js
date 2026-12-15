@@ -133,17 +133,29 @@ async function saveTransferLine() {
         window.alert('Veuillez entrer un montant valide.');
         return;
     }
+    // Pré-ouvre le popup dans le geste utilisateur (évite le blocage de
+    // popups) puis le pointe sur le formulaire de commande RdfRoutes
+    // une fois la ligne enregistrée.
+    const transferId = Number(document.getElementById('dropTransferId').value);
+    const commandeWindow = window.open('about:blank', 'transboCommande',
+        'width=1200,height=900,scrollbars=yes,resizable=yes');
     try {
         await transboRequest('rolloff/transbo/lines', 'POST', {
-            transfer: Number(document.getElementById('dropTransferId').value),
+            transfer: transferId,
             box: document.getElementById('dropBox').value,
             command: Number(document.getElementById('dropCommandId').value),
             weight,
             amount
         });
+        if (commandeWindow) {
+            commandeWindow.location.href = document.body.dataset.commandeUrl + transferId;
+        } else {
+            window.alert('La ligne est enregistrée, mais le popup du formulaire de commande a été bloqué. Autorisez les fenêtres popup pour ce site.');
+        }
         closeDialog('dropDialog');
         window.location.reload();
     } catch (error) {
+        if (commandeWindow) commandeWindow.close();
         showRequestError(error);
     }
 }

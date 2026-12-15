@@ -25,7 +25,8 @@
     @media (max-width: 900px) { .transbo-grid { grid-template-columns:1fr; } }
   </style>
 </head>
-<body data-base-url="<?= esc(rtrim(base_url(), '/')) ?>/" data-has-weight="<?= $hasWeight ? '1' : '0' ?>">
+<body data-base-url="<?= esc(rtrim(base_url(), '/')) ?>/" data-has-weight="<?= $hasWeight ? '1' : '0' ?>"
+      data-commande-url="<?= esc('https://' . env('database.remote.hostname', 'www.rdfroutes.com') . '/bureau/commandes/rolloff?idcommande=0&idclient=12958&dateactive=' . $ActiveDate . '&idtransbo=', 'attr') ?>">
   <nav class="navbar navbar-dark bg-dark fixed-top">
     <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#myNavbar">
       <span class="navbar-toggler-icon"></span>
@@ -146,6 +147,7 @@
       <div class="mb-3"><label class="form-label">N° de commande</label><input id="dropCommandLabel" class="form-control" readonly></div>
       <?php if ($hasWeight): ?><div class="mb-3"><label class="form-label">Poids approximatif (tonnes)</label><input id="dropWeight" class="form-control" inputmode="decimal"></div><?php endif; ?>
       <div class="mb-3"><label class="form-label">Montant ($)</label><input id="dropAmount" class="form-control" value="150,00" inputmode="decimal"></div>
+      <p class="small text-muted">Après confirmation, le formulaire de commande RdfRoutes s'ouvre dans une nouvelle fenêtre.</p>
       <div class="d-flex justify-content-end gap-2"><button class="btn btn-secondary" type="button" onclick="closeDialog('dropDialog')">Annuler</button><button class="btn btn-primary" type="button" onclick="saveTransferLine()">Confirmer</button></div>
     </div>
   </dialog>
