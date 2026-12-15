@@ -147,7 +147,6 @@
       <div class="mb-3"><label class="form-label">N° de commande</label><input id="dropCommandLabel" class="form-control" readonly></div>
       <?php if ($hasWeight): ?><div class="mb-3"><label class="form-label">Poids approximatif (tonnes)</label><input id="dropWeight" class="form-control" inputmode="decimal"></div><?php endif; ?>
       <div class="mb-3"><label class="form-label">Montant ($)</label><input id="dropAmount" class="form-control" value="150,00" inputmode="decimal"></div>
-      <p class="small text-muted">Après confirmation, le formulaire de commande RdfRoutes s'ouvre dans une nouvelle fenêtre.</p>
       <div class="d-flex justify-content-end gap-2"><button class="btn btn-secondary" type="button" onclick="closeDialog('dropDialog')">Annuler</button><button class="btn btn-primary" type="button" onclick="saveTransferLine()">Confirmer</button></div>
     </div>
   </dialog>
@@ -160,7 +159,7 @@
         <div class="col-md-6"><label class="form-label" for="editWasteType">Type de déchet</label><select class="form-select" id="editWasteType" onchange="updateTransferType()"><?php foreach ($wasteTypes as $key => $label): ?><option value="<?= esc($key) ?>"><?= esc($label) ?></option><?php endforeach; ?></select></div>
       </div>
       <div class="table-responsive"><table class="table table-bordered align-middle"><thead><tr><th>Contenant</th><th>Matériau</th><th>Montant ($)</th><?php if ($hasWeight): ?><th>Poids (t)</th><?php endif; ?><th></th></tr></thead><tbody id="transferLines"></tbody><tfoot id="transferTotals"></tfoot></table></div>
-      <div class="d-flex justify-content-end"><button class="btn btn-secondary" type="button" onclick="closeDialog('editDialog')">Fermer</button></div>
+      <div class="d-flex justify-content-between"><button class="btn btn-success" type="button" onclick="openCommandeForm()">Créer la commande RdfRoutes</button><button class="btn btn-secondary" type="button" onclick="closeDialog('editDialog')">Fermer</button></div>
     </div>
   </dialog>
 

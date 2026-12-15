@@ -25,6 +25,21 @@ function closeDialog(id) {
     document.getElementById(id).close();
 }
 
+// Ouvre le formulaire de commande complet RdfRoutes pour le transfert
+// (client transbordement 12958, pré-rempli du prix, type et boîte).
+// Son enregistrement crée la commande RollOff et ferme le transbordement.
+function openCommandeForm() {
+    const transferId = document.getElementById('editTransferId').value;
+    const win = window.open(
+        document.body.dataset.commandeUrl + transferId,
+        'transboCommande',
+        'width=1200,height=900,scrollbars=yes,resizable=yes'
+    );
+    if (!win) {
+        window.alert('Le popup a été bloqué. Autorisez les fenêtres popup pour ce site.');
+    }
+}
+
 function showRequestError(error) {
     window.alert(error.message || 'Une erreur est survenue.');
 }
@@ -133,29 +148,17 @@ async function saveTransferLine() {
         window.alert('Veuillez entrer un montant valide.');
         return;
     }
-    // Pré-ouvre le popup dans le geste utilisateur (évite le blocage de
-    // popups) puis le pointe sur le formulaire de commande RdfRoutes
-    // une fois la ligne enregistrée.
-    const transferId = Number(document.getElementById('dropTransferId').value);
-    const commandeWindow = window.open('about:blank', 'transboCommande',
-        'width=1200,height=900,scrollbars=yes,resizable=yes');
     try {
         await transboRequest('rolloff/transbo/lines', 'POST', {
-            transfer: transferId,
+            transfer: Number(document.getElementById('dropTransferId').value),
             box: document.getElementById('dropBox').value,
             command: Number(document.getElementById('dropCommandId').value),
             weight,
             amount
         });
-        if (commandeWindow) {
-            commandeWindow.location.href = document.body.dataset.commandeUrl + transferId;
-        } else {
-            window.alert('La ligne est enregistrée, mais le popup du formulaire de commande a été bloqué. Autorisez les fenêtres popup pour ce site.');
-        }
         closeDialog('dropDialog');
         window.location.reload();
     } catch (error) {
-        if (commandeWindow) commandeWindow.close();
         showRequestError(error);
     }
 }
