@@ -10,9 +10,15 @@ async function transboRequest(path, method = 'GET', data = null) {
         options.body = new URLSearchParams(data);
     }
     const response = await fetch(transboBaseUrl + path, options);
+    // Session expirée : compatauth redirige vers /login et fetch suit la
+    // redirection -> réponse HTML 200 au lieu de JSON.
+    if (response.redirected) {
+        throw new Error('Session expirée — rechargez la page pour vous reconnecter.');
+    }
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
-        throw new Error(response.ok ? 'Réponse serveur invalide.' : 'Session expirée ou accès refusé.');
+        const where = response.url ? ' [' + new URL(response.url).pathname + ']' : '';
+        throw new Error(response.ok ? 'Réponse serveur invalide' + where + '.' : 'Session expirée ou accès refusé.');
     }
     const result = await response.json();
     if (!response.ok || result.ok !== true) {

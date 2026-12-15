@@ -16,6 +16,8 @@
     .drop-target { min-width:155px; padding:8px; border:1px dashed transparent; border-radius:4px; }
     .drop-target.drag-over { border-color:#198754; background:#e8f5ed; }
     .draggable-box { cursor:grab; white-space:nowrap; }
+    tr.draggable-row { cursor:grab; user-select:none; }
+    tr.draggable-row:active { cursor:grabbing; }
     .transbo-actions { display:flex; gap:6px; flex-wrap:wrap; }
     dialog { border:0; border-radius:6px; box-shadow:0 8px 32px #0005; width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 32px); padding:0; }
     dialog::backdrop { background:#0007; }
@@ -117,15 +119,15 @@
             <thead><tr><th>Camion</th><th>Matériau</th><th>Détail</th></tr></thead>
             <tbody id="truckRows">
               <?php foreach ($pendingTrucks as $truck): ?>
-                <tr>
-                  <td><span class="btn btn-info draggable-box" draggable="true" data-box="<?= esc($truck['boite'], 'attr') ?>" data-materiau="<?= esc((string) $truck['materiau'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)"><?= esc($truck['boite']) ?></span></td>
+                <tr class="draggable-row" draggable="true" data-box="<?= esc($truck['boite'], 'attr') ?>" data-materiau="<?= esc((string) $truck['materiau'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)">
+                  <td><span class="btn btn-info"><?= esc($truck['boite']) ?></span></td>
                   <td>Camion <?= esc($truck['type_nom']) ?><?= trim((string) $truck['materiau']) !== '' ? ' — ' . esc($truck['materiau']) : '' ?></td>
                   <td><button class="btn btn-sm btn-outline-danger" type="button" onclick="deletePendingTruck(<?= (int) $truck['id'] ?>)">Retirer</button></td>
                 </tr>
               <?php endforeach; ?>
               <?php foreach ($matTrucks as $truck): ?>
-                <tr>
-                  <td><span class="btn btn-warning draggable-box" draggable="true" data-box="CAM-<?= esc($truck['nocamion'], 'attr') ?>" data-materiau="<?= esc((string) $truck['TypeDechet'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="<?= esc((string) $truck['QteDechet'], 'attr') ?>" ondragstart="dragTransferBox(event)"><?= esc($truck['nocamion']) ?></span></td>
+                <tr class="draggable-row" draggable="true" data-box="CAM-<?= esc($truck['nocamion'], 'attr') ?>" data-materiau="<?= esc((string) $truck['TypeDechet'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="<?= esc((string) $truck['QteDechet'], 'attr') ?>" ondragstart="dragTransferBox(event)">
+                  <td><span class="btn btn-warning"><?= esc($truck['nocamion']) ?></span></td>
                   <td>Camion <?= esc($truck['type_nom']) ?><?= trim((string) $truck['TypeDechet']) !== '' ? ' — ' . esc($truck['TypeDechet']) : '' ?></td>
                   <td>depuis <?= esc(substr((string) $truck['datestart'], 0, 10)) ?></td>
                 </tr>
