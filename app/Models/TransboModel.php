@@ -88,22 +88,15 @@ class TransboModel
             . 'WHERE t.IsClose = 0 GROUP BY t.id ORDER BY t.typedechet'
         )->getResultArray();
 
-        $boxes = $this->db->query(
-            "SELECT b.NoBoite, b.TypeBoite, b.HaveMat, b.idcommande, "
-            . "IFNULL((SELECT CASE WHEN c.IsBois = 1 THEN c.Recyclage WHEN c.IsMateriaux = 1 THEN 'Matériaux' "
-            . "WHEN c.IsDemolition = 1 THEN 'Démolition' WHEN c.IsBardeau = 1 THEN 'Bardeaux' "
-            . "WHEN c.IsAmiante = 1 THEN 'Amiante' WHEN c.IsAsphalte = 1 THEN 'Asphalte' "
-            . "WHEN c.IsDechets = 1 THEN 'Déchets' WHEN c.IsFumier = 1 THEN 'Fumier' "
-            . "WHEN c.IsBranches = 1 THEN 'Branches' WHEN c.IsTerre = 1 THEN 'Terre' "
-            . "WHEN c.IsOrganique = 1 THEN 'Organique' WHEN c.IsCompost = 1 THEN 'Compost' "
-            . "WHEN c.IsMetal = 1 THEN 'Métal' WHEN c.IsSapins = 1 THEN 'Sapins' "
-            . "WHEN c.IsBeton = 1 OR c.IsBetonArme = 1 THEN 'Béton' END "
-            . "FROM commandes c WHERE c.id = b.idcommande), '') AS materiau, "
-            . "IFNULL((SELECT c.Poids FROM commandes c WHERE c.id = b.idcommande), 0) AS poids, "
-            . "IFNULL((SELECT c.NoDemande FROM commandes c WHERE c.id = b.idcommande), '') AS no_demande "
-            . "FROM boites b WHERE b.isdeleted = 0 AND b.Place = 'COUR (2117 HARWOOD)' "
-            . "AND b.HaveMat = 1 AND b.IsTransBO = 0 AND b.TypeBoite NOT LIKE '%Com%' "
-            . "ORDER BY b.TypeBoite, LPAD(TRIM(b.NoBoite), 3, '0')"
+        $matTrucks = $this->db->query(
+            "SELECT s.nocamion, s.TypeDechet, s.QteDechet, s.datestart, IFNULL(t.Nom, '') AS type_nom "
+            . "FROM suiviscamion s "
+            . "INNER JOIN camions c ON c.NoCamion = s.nocamion AND c.isdeleted = 0 AND c.TypeCamion IN (1, 7) "
+            . "LEFT JOIN typecamion t ON t.id = c.TypeCamion "
+            . "WHERE s.idstatut = 2 AND s.dateend IS NULL "
+            . "AND s.nocamion NOT IN (SELECT SUBSTRING(l.boite, 5) FROM transbo_lignes l "
+            . "WHERE l.IsClose = 0 AND l.boite LIKE 'CAM-%') "
+            . "ORDER BY s.nocamion"
         )->getResultArray();
 
         $availableBoxes = $this->db->query(
@@ -130,7 +123,7 @@ class TransboModel
             'ActiveDate' => $date,
             'wasteTypes' => self::WASTE_TYPES,
             'transfers' => $transfers,
-            'boxes' => $boxes,
+            'matTrucks' => $matTrucks,
             'availableBoxes' => $availableBoxes,
             'trucks' => $trucks,
             'pendingTrucks' => $pendingTrucks,
@@ -285,9 +278,13 @@ class TransboModel
         }
 
         if (preg_match('/^CAM-(.+)$/i', $boxNo, $matches) === 1) {
+            $camion = $matches[1];
+            $suivi = $this->db->table('suiviscamion')->select('id, TypeDechet')
+                ->where('nocamion', $camion)->where('idstatut', 2)
+                ->where('dateend IS NULL')->get()->getRowArray();
             $pending = $this->db->table('transbo_lignes')->select('id')
                 ->where('IsClose', 0)->where('idtransfert', 0)->where('boite', $boxNo)->get()->getRowArray();
-            if ($pending === null) {
+            if ($pending === null && $suivi === null) {
                 return false;
             }
             $changes = [
@@ -298,7 +295,43 @@ class TransboModel
             if ($this->supportsWeight()) {
                 $changes['poids'] = $weight;
             }
-            $this->db->table('transbo_lignes')->where('id', $pending['id'])->update($changes);
+            if ($suivi !== null) {
+                $changes['materiau'] = $suivi['TypeDechet'];
+            }
+
+            $this->db->transBegin();
+            if ($pending !== null) {
+                $this->db->table('transbo_lignes')->where('id', $pending['id'])->update($changes);
+            } else {
+                $line = $changes + ['idcommande' => $commandId, 'boite' => $boxNo, 'materiau' => ''];
+                $this->db->table('transbo_lignes')->insert($line);
+            }
+            if ($suivi !== null) {
+                $this->db->table('suiviscamion')->where('id', $suivi['id'])
+                    ->update(['dateend' => date('Y-m-d H:i:s')]);
+            }
+            if (! $this->db->transStatus()) {
+                $this->db->transRollback();
+                return false;
+            }
+            $this->db->transCommit();
+
+            return true;
+        }
+
+        if ($boxNo === 'remorque') {
+            $line = [
+                'idcommande' => $commandId,
+                'boite' => 'remorque',
+                'idtransfert' => $transferId,
+                'materiau' => '',
+                'montant' => $amount,
+            ];
+            if ($this->supportsWeight()) {
+                $line['poids'] = $weight;
+            }
+            $this->db->table('transbo_lignes')->insert($line);
+
             return true;
         }
 
@@ -372,7 +405,15 @@ class TransboModel
         }
 
         $this->db->transBegin();
-        if (! str_starts_with((string) $line['boite'], 'CAM-') && $line['boite'] !== 'remorque') {
+        if (str_starts_with((string) $line['boite'], 'CAM-')) {
+            // Ré-ouvre le suivi MAT fermé au drop (borné au jour même) —
+            // le camion réapparaît dans le panneau des camions à vider.
+            $this->db->query(
+                'UPDATE suiviscamion SET dateend = NULL WHERE nocamion = ? AND idstatut = 2 '
+                . 'AND DATE(dateend) = CURDATE() ORDER BY id DESC LIMIT 1',
+                [substr((string) $line['boite'], 4)]
+            );
+        } elseif ($line['boite'] !== 'remorque') {
             $this->db->table('boites')->where('NoBoite', $line['boite'])->update(['IsDispo' => 0, 'HaveMat' => 1]);
         }
         $this->db->table('transbo_lignes')->where('id', $lineId)->delete();

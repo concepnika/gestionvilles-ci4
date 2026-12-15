@@ -67,7 +67,7 @@
         </div>
         <div class="table-responsive">
           <table class="table table-bordered table-striped align-middle">
-            <thead><tr><th>Type de déchet</th><th>Contenant dédié</th><th>Boîtes</th><?php if ($hasWeight): ?><th>Tonnage (t)</th><?php endif; ?><th>Actions</th></tr></thead>
+            <thead><tr><th>Type de déchet</th><th>Contenant dédié</th><th>Items</th><?php if ($hasWeight): ?><th>Tonnage (t)</th><?php endif; ?><th>Actions</th></tr></thead>
             <tbody>
             <?php foreach ($transfers as $transfer): ?>
               <tr>
@@ -100,7 +100,7 @@
       </section>
 
       <section class="transbo-card">
-        <h2>Contenants et camions à vider</h2>
+        <h2>Camions à vider</h2>
         <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
           <label for="newTruck" class="form-label mb-0">Ajouter un camion</label>
           <select class="form-select" id="newTruck" style="max-width:280px">
@@ -113,7 +113,7 @@
         </div>
         <div class="table-responsive">
           <table class="table table-bordered align-middle">
-            <thead><tr><th>Contenant / camion</th><th>Matériau</th><th>Commande</th></tr></thead>
+            <thead><tr><th>Camion</th><th>Matériau</th><th>Détail</th></tr></thead>
             <tbody>
               <tr><td><span class="btn btn-primary draggable-box" draggable="true" data-box="remorque" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)">Remorque</span></td><td>—</td><td>—</td></tr>
               <?php foreach ($pendingTrucks as $truck): ?>
@@ -123,18 +123,18 @@
                   <td><button class="btn btn-sm btn-outline-danger" type="button" onclick="deletePendingTruck(<?= (int) $truck['id'] ?>)">Retirer</button></td>
                 </tr>
               <?php endforeach; ?>
-              <?php foreach ($boxes as $box): ?>
+              <?php foreach ($matTrucks as $truck): ?>
                 <tr>
-                  <td><span class="btn btn-outline-secondary draggable-box" draggable="true" data-box="<?= esc($box['NoBoite'], 'attr') ?>" data-command-id="<?= (int) $box['idcommande'] ?>" data-command-number="<?= esc($box['no_demande'], 'attr') ?>" data-weight="<?= esc((string) $box['poids'], 'attr') ?>" ondragstart="dragTransferBox(event)"><?= esc($box['NoBoite']) ?></span></td>
-                  <td><?= esc($box['materiau']) ?></td>
-                  <td><?= esc($box['no_demande'] !== '' ? $box['no_demande'] : (string) $box['idcommande']) ?></td>
+                  <td><span class="btn btn-warning draggable-box" draggable="true" data-box="CAM-<?= esc($truck['nocamion'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="<?= esc((string) $truck['QteDechet'], 'attr') ?>" ondragstart="dragTransferBox(event)"><?= esc($truck['nocamion']) ?></span></td>
+                  <td>Camion <?= esc($truck['type_nom']) ?><?= trim((string) $truck['TypeDechet']) !== '' ? ' — ' . esc($truck['TypeDechet']) : '' ?></td>
+                  <td>depuis <?= esc(substr((string) $truck['datestart'], 0, 10)) ?></td>
                 </tr>
               <?php endforeach; ?>
-              <?php if ($pendingTrucks === [] && $boxes === []): ?><tr><td colspan="3" class="text-center text-muted">Aucun contenant à vider.</td></tr><?php endif; ?>
+              <?php if ($pendingTrucks === [] && $matTrucks === []): ?><tr><td colspan="3" class="text-center text-muted">Aucun camion à vider.</td></tr><?php endif; ?>
             </tbody>
           </table>
         </div>
-        <p class="small text-muted mb-0">Glissez un contenant sur le type de déchet correspondant. <?= $hasWeight ? 'Le poids et le montant seront demandés.' : 'Le montant sera demandé.' ?></p>
+        <p class="small text-muted mb-0">Glissez un camion sur le type de déchet correspondant. <?= $hasWeight ? 'Le poids et le montant seront demandés.' : 'Le montant sera demandé.' ?></p>
       </section>
     </div>
   </main>
