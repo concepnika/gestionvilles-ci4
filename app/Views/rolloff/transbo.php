@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="<?= esc(base_url('assets/vendor5/glyphicons.css')) ?>">
   <link rel="stylesheet" href="<?= esc(base_url('assets/font-awesome/css/font-awesome.min.css')) ?>">
   <style>
-    body { padding: 78px 18px 24px; background: #f4f6f9; }
+    body { padding: 118px 18px 24px; background: #f4f6f9; }
     .transbo-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
     .transbo-grid { display:grid; grid-template-columns: minmax(0, 1fr) minmax(320px, .9fr); gap:18px; }
     .transbo-card { background:#fff; border:1px solid #d5d9de; border-radius:5px; padding:16px; overflow-x:auto; }
@@ -114,8 +114,7 @@
         <div class="table-responsive">
           <table class="table table-bordered align-middle">
             <thead><tr><th>Camion</th><th>Matériau</th><th>Détail</th></tr></thead>
-            <tbody>
-              <tr><td><span class="btn btn-primary draggable-box" draggable="true" data-box="remorque" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)">Remorque</span></td><td>—</td><td>—</td></tr>
+            <tbody id="truckRows">
               <?php foreach ($pendingTrucks as $truck): ?>
                 <tr>
                   <td><span class="btn btn-info draggable-box" draggable="true" data-box="<?= esc($truck['boite'], 'attr') ?>" data-command-id="0" data-command-number="" data-weight="0" ondragstart="dragTransferBox(event)"><?= esc($truck['boite']) ?></span></td>

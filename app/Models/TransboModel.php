@@ -319,22 +319,6 @@ class TransboModel
             return true;
         }
 
-        if ($boxNo === 'remorque') {
-            $line = [
-                'idcommande' => $commandId,
-                'boite' => 'remorque',
-                'idtransfert' => $transferId,
-                'materiau' => '',
-                'montant' => $amount,
-            ];
-            if ($this->supportsWeight()) {
-                $line['poids'] = $weight;
-            }
-            $this->db->table('transbo_lignes')->insert($line);
-
-            return true;
-        }
-
         $box = $this->db->table('boites')->select('NoBoite, HaveMat, idcommande')
             ->where('NoBoite', $boxNo)->where('isdeleted', 0)->where('HaveMat', 1)
             ->where('IsTransBO', 0)->get()->getRowArray();

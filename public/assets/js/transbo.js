@@ -73,7 +73,7 @@ async function addTruck() {
 }
 
 async function deletePendingTruck(lineId) {
-    if (!window.confirm('Retirer ce camion de la liste des contenants à vider?')) return;
+    if (!window.confirm('Retirer ce camion de la liste des camions à vider?')) return;
     try {
         await transboRequest('rolloff/transbo/trucks/' + lineId, 'DELETE');
         window.location.reload();
@@ -117,7 +117,7 @@ function dropToTransfer(event, transferId) {
     document.getElementById('dropCommandId').value = item.commandId || 0;
     document.getElementById('dropCommandLabel').value = item.commandNumber || '';
     document.getElementById('dropWeight').value = item.weight && item.weight !== '0' ? item.weight : '';
-    document.getElementById('dropAmount').value = item.box === 'remorque' ? '75,00' : '150,00';
+    document.getElementById('dropAmount').value = '150,00';
     document.getElementById('dropType').textContent = event.currentTarget.dataset.transferType || '';
     document.getElementById('dropDialog').showModal();
 }
@@ -253,3 +253,22 @@ async function deleteTransfer(id) {
         showRequestError(error);
     }
 }
+
+// Recharge la liste des camions à vider sans toucher au reste de la
+// page (les camions avec matériel apparaissent automatiquement).
+// Suspendu tant qu'un dialogue est ouvert.
+async function refreshTruckRows() {
+    if (document.querySelector('dialog[open]')) return;
+    try {
+        const response = await fetch(window.location.href, { headers: { Accept: 'text/html' } });
+        if (!response.ok) return;
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const fresh = doc.getElementById('truckRows');
+        const current = document.getElementById('truckRows');
+        if (fresh && current) current.replaceChildren(...fresh.childNodes);
+    } catch (error) {
+        // Silencieux : la prochaine passe réessaiera.
+    }
+}
+
+setInterval(refreshTruckRows, 30000);
