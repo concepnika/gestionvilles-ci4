@@ -157,6 +157,9 @@ async function saveTransferLine() {
             amount
         });
         closeDialog('dropDialog');
+        // Rouvre automatiquement la grande fenêtre du transfert après
+        // le rechargement (comme le modalEditTrans de RdfRoutes).
+        sessionStorage.setItem('transboOpenEdit', String(document.getElementById('dropTransferId').value));
         window.location.reload();
     } catch (error) {
         showRequestError(error);
@@ -167,6 +170,15 @@ async function editTransfer(id) {
     try {
         const result = await transboRequest('rolloff/transbo/' + id + '/lines');
         document.getElementById('editTransferId').value = id;
+        const boxSelect = document.getElementById('editDedicatedBox');
+        const currentBox = result.transfer && result.transfer.boite ? result.transfer.boite : '';
+        if (currentBox && !boxSelect.querySelector('option[value="' + currentBox + '"]')) {
+            const currentOption = document.createElement('option');
+            currentOption.value = currentBox;
+            currentOption.textContent = currentBox + ' (actuel)';
+            boxSelect.add(currentOption);
+        }
+        boxSelect.value = currentBox;
         const typeSelect = document.getElementById('editWasteType');
         const currentType = result.transfer ? result.transfer.typedechet : '';
         const matchingType = Array.from(typeSelect.options).find(option => option.textContent === currentType);
@@ -287,3 +299,13 @@ async function refreshTruckRows() {
 }
 
 setInterval(refreshTruckRows, 30000);
+
+// Après un drop, la page se recharge et la grande fenêtre du transfert
+// se rouvre automatiquement sur ses lignes.
+document.addEventListener('DOMContentLoaded', () => {
+    const openId = sessionStorage.getItem('transboOpenEdit');
+    if (openId) {
+        sessionStorage.removeItem('transboOpenEdit');
+        editTransfer(Number(openId));
+    }
+});

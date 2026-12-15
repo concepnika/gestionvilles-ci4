@@ -146,7 +146,7 @@
       <div class="mb-3"><label class="form-label">Contenant</label><input id="dropBoxLabel" class="form-control" readonly></div>
       <div class="mb-3"><label class="form-label">N° de commande</label><input id="dropCommandLabel" class="form-control" readonly></div>
       <?php if ($hasWeight): ?><div class="mb-3"><label class="form-label">Poids approximatif (tonnes)</label><input id="dropWeight" class="form-control" inputmode="decimal"></div><?php endif; ?>
-      <div class="mb-3"><label class="form-label">Montant ($)</label><input id="dropAmount" class="form-control" value="150,00" inputmode="decimal"></div>
+      <div class="mb-3"><label class="form-label">Montant ($) pour cette boîte</label><input id="dropAmount" class="form-control" value="150,00" inputmode="decimal"></div>
       <div class="d-flex justify-content-end gap-2"><button class="btn btn-secondary" type="button" onclick="closeDialog('dropDialog')">Annuler</button><button class="btn btn-primary" type="button" onclick="saveTransferLine()">Confirmer</button></div>
     </div>
   </dialog>
@@ -156,10 +156,18 @@
       <div class="dialog-header"><h2>Détails du transfert</h2><button class="btn-close" type="button" onclick="closeDialog('editDialog')" aria-label="Fermer"></button></div>
       <input type="hidden" id="editTransferId">
       <div class="row g-2 mb-3">
-        <div class="col-md-6"><label class="form-label" for="editWasteType">Type de déchet</label><select class="form-select" id="editWasteType" onchange="updateTransferType()"><?php foreach ($wasteTypes as $key => $label): ?><option value="<?= esc($key) ?>"><?= esc($label) ?></option><?php endforeach; ?></select></div>
+        <div class="col-md-6"><label class="form-label" for="editDedicatedBox">Boîte TRANS_BO</label><select class="form-select" id="editDedicatedBox" onchange="setDedicatedBox(Number(document.getElementById('editTransferId').value), this.value)"><option value="">Assigner un contenant</option><?php foreach ($availableBoxes as $box): ?><option value="<?= esc($box['NoBoite'], 'attr') ?>"><?= esc($box['NoBoite']) ?> (<?= esc($box['TypeBoite']) ?>)</option><?php endforeach; ?></select></div>
+        <div class="col-md-6"><label class="form-label" for="editWasteType">Déchets TRANS_BO</label><select class="form-select" id="editWasteType" onchange="updateTransferType()"><?php foreach ($wasteTypes as $key => $label): ?><option value="<?= esc($key) ?>"><?= esc($label) ?></option><?php endforeach; ?></select></div>
       </div>
       <div class="table-responsive"><table class="table table-bordered align-middle"><thead><tr><th>Contenant</th><th>Matériau</th><th>Montant ($)</th><?php if ($hasWeight): ?><th>Poids (t)</th><?php endif; ?><th></th></tr></thead><tbody id="transferLines"></tbody><tfoot id="transferTotals"></tfoot></table></div>
-      <div class="d-flex justify-content-between"><button class="btn btn-success" type="button" onclick="openCommandeForm()">Créer la commande RdfRoutes</button><button class="btn btn-secondary" type="button" onclick="closeDialog('editDialog')">Fermer</button></div>
+      <p class="text-center mb-2">Après avoir validé vos informations :<br>
+        <button class="btn btn-success btn-lg" type="button" onclick="openCommandeForm()">Cliquez pour créer la commande</button></p>
+      <div class="border border-danger rounded p-2 mb-2">
+        <strong class="text-danger">Supprimer ce transbordement</strong>
+        <p class="small mb-2">Vous devez retirer toutes les lignes avant de pouvoir le supprimer.</p>
+        <button class="btn btn-danger btn-sm" type="button" onclick="deleteTransfer(Number(document.getElementById('editTransferId').value))">Supprimer</button>
+      </div>
+      <div class="d-flex justify-content-end"><button class="btn btn-secondary" type="button" onclick="closeDialog('editDialog')">Fermer</button></div>
     </div>
   </dialog>
 
