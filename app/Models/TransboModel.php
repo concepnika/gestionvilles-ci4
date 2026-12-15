@@ -7,7 +7,8 @@ use Config\Database;
 
 class TransboModel
 {
-    private BaseConnection $db;
+    private BaseConnection $db;      // rdfroutes_daoust (transbo, boites, commandes)
+    private BaseConnection $dbLocal; // gestionvilles locale (camions, suiviscamion)
     private ?bool $weightColumnAvailable = null;
 
     private const WASTE_TYPES = [
@@ -59,6 +60,7 @@ class TransboModel
             throw new \RuntimeException('Transbordements : variables database.remote.* manquantes dans .env');
         }
         $this->db = $db ?? Database::connect($connection);
+        $this->dbLocal = Database::connect();
     }
 
     public function getWasteTypes(): array
@@ -88,16 +90,29 @@ class TransboModel
             . 'WHERE t.IsClose = 0 GROUP BY t.id ORDER BY t.typedechet'
         )->getResultArray();
 
-        $matTrucks = $this->db->query(
-            "SELECT s.nocamion, s.TypeDechet, s.QteDechet, s.datestart, IFNULL(t.Nom, '') AS type_nom "
+        // Camions avec matériel : suiviscamion/camions sont dans la BD
+        // locale gestionvilles ; transbo_lignes est dans la BD distante,
+        // donc l'exclusion des camions déjà traités se fait en deux temps.
+        $busyCams = array_map(
+            static fn (array $r): string => substr((string) $r['boite'], 4),
+            $this->db->table('transbo_lignes')->select('boite')
+                ->where('IsClose', 0)->like('boite', 'CAM-', 'after')
+                ->get()->getResultArray()
+        );
+
+        $sql = "SELECT s.nocamion, s.TypeDechet, s.QteDechet, s.datestart, IFNULL(t.Nom, '') AS type_nom "
             . "FROM suiviscamion s "
+            . "INNER JOIN (SELECT nocamion, MAX(id) AS id FROM suiviscamion "
+            . "WHERE idstatut = 2 AND dateend IS NULL GROUP BY nocamion) dernier ON dernier.id = s.id "
             . "INNER JOIN camions c ON c.NoCamion = s.nocamion AND c.isdeleted = 0 AND c.TypeCamion IN (1, 7) "
             . "LEFT JOIN typecamion t ON t.id = c.TypeCamion "
-            . "WHERE s.idstatut = 2 AND s.dateend IS NULL "
-            . "AND s.nocamion NOT IN (SELECT SUBSTRING(l.boite, 5) FROM transbo_lignes l "
-            . "WHERE l.IsClose = 0 AND l.boite LIKE 'CAM-%') "
-            . "ORDER BY s.nocamion"
-        )->getResultArray();
+            . "WHERE s.idstatut = 2 AND s.dateend IS NULL";
+        $binds = [];
+        if ($busyCams !== []) {
+            $sql .= ' AND s.nocamion NOT IN (' . implode(',', array_fill(0, count($busyCams), '?')) . ')';
+            $binds = $busyCams;
+        }
+        $matTrucks = $this->dbLocal->query($sql . ' ORDER BY s.nocamion', $binds)->getResultArray();
 
         $availableBoxes = $this->db->query(
             "SELECT NoBoite, TypeBoite FROM boites WHERE isdeleted = 0 "
@@ -105,7 +120,7 @@ class TransboModel
             . "ORDER BY TypeBoite, LPAD(TRIM(NoBoite), 3, '0')"
         )->getResultArray();
 
-        $trucks = $this->db->query(
+        $trucks = $this->dbLocal->query(
             "SELECT c.NoCamion, IFNULL(t.Nom, '') AS type_nom FROM camions c "
             . "LEFT JOIN typecamion t ON t.id = c.TypeCamion "
             . "WHERE c.isdeleted = 0 AND c.TypeCamion IN (1, 7) "
@@ -113,11 +128,23 @@ class TransboModel
         )->getResultArray();
 
         $pendingTrucks = $this->db->query(
-            "SELECT l.id, l.boite, l.materiau, IFNULL(t.Nom, '') AS type_nom "
-            . "FROM transbo_lignes l LEFT JOIN camions c ON c.NoCamion = SUBSTRING(l.boite, 5) "
-            . "LEFT JOIN typecamion t ON t.id = c.TypeCamion "
+            "SELECT l.id, l.boite, l.materiau FROM transbo_lignes l "
             . "WHERE l.IsClose = 0 AND l.idtransfert = 0 AND l.boite LIKE 'CAM-%' ORDER BY l.id"
         )->getResultArray();
+        $pendingCams = array_map(static fn (array $r): string => substr((string) $r['boite'], 4), $pendingTrucks);
+        $pendingTypes = [];
+        if ($pendingCams !== []) {
+            foreach ($this->dbLocal->table('camions c')
+                ->select('c.NoCamion, t.Nom')
+                ->join('typecamion t', 't.id = c.TypeCamion', 'left')
+                ->whereIn('c.NoCamion', $pendingCams)->get()->getResultArray() as $r) {
+                $pendingTypes[$r['NoCamion']] = $r['Nom'];
+            }
+        }
+        foreach ($pendingTrucks as &$pendingTruck) {
+            $pendingTruck['type_nom'] = $pendingTypes[substr((string) $pendingTruck['boite'], 4)] ?? '';
+        }
+        unset($pendingTruck);
 
         return [
             'ActiveDate' => $date,
@@ -236,7 +263,7 @@ class TransboModel
 
     public function addTruck(string $truckNo): bool
     {
-        $truck = $this->db->table('camions')->select('NoCamion')
+        $truck = $this->dbLocal->table('camions')->select('NoCamion')
             ->where('NoCamion', $truckNo)->where('isdeleted', 0)
             ->whereIn('TypeCamion', [1, 7])->get()->getRowArray();
         if ($truck === null) {
@@ -279,9 +306,9 @@ class TransboModel
 
         if (preg_match('/^CAM-(.+)$/i', $boxNo, $matches) === 1) {
             $camion = $matches[1];
-            $suivi = $this->db->table('suiviscamion')->select('id, TypeDechet')
+            $suivi = $this->dbLocal->table('suiviscamion')->select('id, TypeDechet')
                 ->where('nocamion', $camion)->where('idstatut', 2)
-                ->where('dateend IS NULL')->get()->getRowArray();
+                ->where('dateend IS NULL')->orderBy('id', 'desc')->limit(1)->get()->getRowArray();
             $pending = $this->db->table('transbo_lignes')->select('id')
                 ->where('IsClose', 0)->where('idtransfert', 0)->where('boite', $boxNo)->get()->getRowArray();
             if ($pending === null && $suivi === null) {
@@ -306,15 +333,19 @@ class TransboModel
                 $line = $changes + ['idcommande' => $commandId, 'boite' => $boxNo, 'materiau' => ''];
                 $this->db->table('transbo_lignes')->insert($line);
             }
-            if ($suivi !== null) {
-                $this->db->table('suiviscamion')->where('id', $suivi['id'])
-                    ->update(['dateend' => date('Y-m-d H:i:s')]);
-            }
             if (! $this->db->transStatus()) {
                 $this->db->transRollback();
                 return false;
             }
             $this->db->transCommit();
+
+            // Ferme le suivi MAT (BD locale — hors transaction distante ;
+            // si ça échoue, le camion ne réapparaît pas grâce à l'exclusion
+            // des CAM- déjà dans transbo_lignes).
+            if ($suivi !== null) {
+                $this->dbLocal->table('suiviscamion')->where('id', $suivi['id'])
+                    ->update(['dateend' => date('Y-m-d H:i:s')]);
+            }
 
             return true;
         }
@@ -388,17 +419,10 @@ class TransboModel
             return false;
         }
 
+        $boite = (string) $line['boite'];
         $this->db->transBegin();
-        if (str_starts_with((string) $line['boite'], 'CAM-')) {
-            // Ré-ouvre le suivi MAT fermé au drop (borné au jour même) —
-            // le camion réapparaît dans le panneau des camions à vider.
-            $this->db->query(
-                'UPDATE suiviscamion SET dateend = NULL WHERE nocamion = ? AND idstatut = 2 '
-                . 'AND DATE(dateend) = CURDATE() ORDER BY id DESC LIMIT 1',
-                [substr((string) $line['boite'], 4)]
-            );
-        } elseif ($line['boite'] !== 'remorque') {
-            $this->db->table('boites')->where('NoBoite', $line['boite'])->update(['IsDispo' => 0, 'HaveMat' => 1]);
+        if (! str_starts_with($boite, 'CAM-') && $boite !== 'remorque') {
+            $this->db->table('boites')->where('NoBoite', $boite)->update(['IsDispo' => 0, 'HaveMat' => 1]);
         }
         $this->db->table('transbo_lignes')->where('id', $lineId)->delete();
         if (! $this->db->transStatus()) {
@@ -406,6 +430,16 @@ class TransboModel
             return false;
         }
         $this->db->transCommit();
+
+        if (str_starts_with($boite, 'CAM-')) {
+            // Ré-ouvre le suivi MAT fermé au drop (BD locale, borné au
+            // jour même) — le camion réapparaît dans le panneau.
+            $this->dbLocal->query(
+                'UPDATE suiviscamion SET dateend = NULL WHERE nocamion = ? AND idstatut = 2 '
+                . 'AND DATE(dateend) = CURDATE() ORDER BY id DESC LIMIT 1',
+                [substr($boite, 4)]
+            );
+        }
 
         return true;
     }
