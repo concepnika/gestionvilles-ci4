@@ -1659,8 +1659,7 @@ class WebChauffeur extends BaseController
         if (empty($nomVille) && ! empty($depotInfo['NomVille'])) {
             $nomVille = $depotInfo['NomVille'];
         }
-        $villeSafe = preg_replace('~[^a-zA-Z0-9\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF} _\-]~u', '', $nomVille);
-        $villeSafe = str_replace([' ', '-'], '_', trim((string) $villeSafe));
+        $villeSafe = preg_replace('~[^a-zA-Z0-9\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF} \-]~u', '', trim((string) $nomVille));
         if ($villeSafe === '') {
             $villeSafe = 'ticket';
         }
@@ -1675,12 +1674,19 @@ class WebChauffeur extends BaseController
         if (($tonnage === '' || $tonnage === null) && isset($depotInfo['Tonnage'])) {
             $tonnage = $depotInfo['Tonnage'];
         }
-        $tonnagePart = ($tonnage !== '' && $tonnage !== null) ? $tonnage : '0';
-        $tonnagePart = str_replace(['.', ','], '_', (string) $tonnagePart);
-        $pdfName = $villeSafe
-            . ($matiereCode !== '' ? '_' . $matiereCode : '')
-            . '_' . $tonnagePart
-            . '_' . $dateStr . '.pdf';
+        $tonnagePart = ($tonnage !== '' && $tonnage !== null) ? str_replace(',', '.', (string) $tonnage) : '0';
+        if (strpos($tonnagePart, '.') !== false) {
+            $tonnagePart = rtrim(rtrim($tonnagePart, '0'), '.');
+        }
+        if ($tonnagePart === '') {
+            $tonnagePart = '0';
+        }
+        // Nom de fichier : JJ-MOIS-AAAA - VILLE - M - tonnage.pdf
+        $moisFr = ['01'=>'JANVIER','02'=>'FÉVRIER','03'=>'MARS','04'=>'AVRIL','05'=>'MAI','06'=>'JUIN','07'=>'JUILLET','08'=>'AOÛT','09'=>'SEPTEMBRE','10'=>'OCTOBRE','11'=>'NOVEMBRE','12'=>'DÉCEMBRE'];
+        $pdfName = date('d', $dateTs) . '-' . $moisFr[$moisNum] . '-' . $annee
+            . ' - ' . $villeSafe
+            . ($matiereCode !== '' ? ' - ' . $matiereCode : '')
+            . ' - ' . $tonnagePart . '.pdf';
         $pdfName = preg_replace('~[\\/:*?"<>|]~', '_', $pdfName);
 
         $pdfRelDir = 'uploads/pdf_tickets/' . $annee . '/' . $moisNum . '/';

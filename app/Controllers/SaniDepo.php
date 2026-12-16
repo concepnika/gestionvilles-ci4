@@ -261,7 +261,25 @@ class SaniDepo extends BaseController
         }
 
         // --- PDF ticket (FPDF) : infos depot + photo ---
-        $pdfName = 'ticket_' . $camion . '_' . date('YmdHis') . '.pdf';
+        // Nom : JJ-MOIS-AAAA - DEPOTOIRE - M - tonnage.pdf (meme nomenclature que les tickets de ramassage)
+        $moisFr = ['01'=>'JANVIER','02'=>'FÉVRIER','03'=>'MARS','04'=>'AVRIL','05'=>'MAI','06'=>'JUIN','07'=>'JUILLET','08'=>'AOÛT','09'=>'SEPTEMBRE','10'=>'OCTOBRE','11'=>'NOVEMBRE','12'=>'DÉCEMBRE'];
+        $depSafe = preg_replace('~[^a-zA-Z0-9\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF} \-]~u', '', trim((string) $this->postGet('depotoire')));
+        if ($depSafe === '') {
+            $depSafe = $camion;
+        }
+        $tonnagePart = $tonnage;
+        if (str_contains($tonnagePart, '.')) {
+            $tonnagePart = rtrim(rtrim($tonnagePart, '0'), '.');
+        }
+        if ($tonnagePart === '') {
+            $tonnagePart = '0';
+        }
+        $matiereCode = (string) $suivi->TypeDechet !== '' ? mb_strtoupper(mb_substr((string) $suivi->TypeDechet, 0, 1, 'UTF-8'), 'UTF-8') : '';
+        $pdfName = date('d') . '-' . $moisFr[date('m')] . '-' . date('Y')
+            . ' - ' . $depSafe
+            . ($matiereCode !== '' ? ' - ' . $matiereCode : '')
+            . ' - ' . $tonnagePart . '.pdf';
+        $pdfName = preg_replace('~[\\/:*?"<>|]~', '_', (string) $pdfName);
         $pdfPath = $dir . '/' . $pdfName;
         require_once APPPATH . 'Libraries/Pdf/fpdf.php';
         $pdf = new \FPDF();

@@ -140,19 +140,23 @@ class UploadTicket extends BaseController
                 $moisNum = date('m', $dateTs);
                 $dateStr = date('Y-m-d', $dateTs); // pour le nom de fichier
     
-                // Sanitize nom de ville
-                $villeSafe = preg_replace('~[^a-zA-Z0-9\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF} _\-]~u', '', $nomVille);
-                $villeSafe = str_replace([' ', '-'], '_', trim($villeSafe));
+                // Sanitize nom de ville (espaces et tirets conserves)
+                $villeSafe = preg_replace('~[^a-zA-Z0-9\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF} \-]~u', '', trim($nomVille));
                 if ($villeSafe === '') { $villeSafe = $noCamion; }
     
                 $matiereCode  = ($matiere !== '') ? mb_strtoupper(mb_substr($matiere, 0, 1, 'UTF-8'), 'UTF-8') : '';
-                $tonnagePart  = ($tonnage !== '') ? $tonnage : '0';
+                $tonnagePart  = ($tonnage !== '') ? str_replace(',', '.', (string) $tonnage) : '0';
+                if (strpos($tonnagePart, '.') !== false) {
+                    $tonnagePart = rtrim(rtrim($tonnagePart, '0'), '.');
+                }
+                if ($tonnagePart === '') { $tonnagePart = '0'; }
     
-                // Nom de fichier: NomVille_D_0_2026-04-24.pdf
-                $pdfBaseName = $villeSafe
-                    . ($matiereCode !== '' ? '_' . $matiereCode : '')
-                    . '_' . $tonnagePart
-                    . '_' . $dateStr . '.pdf';
+                // Nom de fichier : JJ-MOIS-AAAA - VILLE - M - tonnage.pdf
+                $moisFr = ['01'=>'JANVIER','02'=>'FÉVRIER','03'=>'MARS','04'=>'AVRIL','05'=>'MAI','06'=>'JUIN','07'=>'JUILLET','08'=>'AOÛT','09'=>'SEPTEMBRE','10'=>'OCTOBRE','11'=>'NOVEMBRE','12'=>'DÉCEMBRE'];
+                $pdfBaseName = date('d', $dateTs) . '-' . $moisFr[$moisNum] . '-' . $annee
+                    . ' - ' . $villeSafe
+                    . ($matiereCode !== '' ? ' - ' . $matiereCode : '')
+                    . ' - ' . $tonnagePart . '.pdf';
                 $pdfBaseName = preg_replace('~[\\/:*?"<>|]~', '_', $pdfBaseName);
     
                 // Répertoire PDF public: uploads/pdf_tickets/YYYY/MM/
