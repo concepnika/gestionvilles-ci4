@@ -183,11 +183,15 @@ $routes->group('rolloff/transbo', ['filter' => 'compatauth'], static function ($
     $routes->post('(:num)/type', 'Transbo::setType/$1');
     $routes->post('trucks', 'Transbo::addTruck');
     $routes->delete('trucks/(:num)', 'Transbo::deletePendingTruck/$1');
+    $routes->post('trucks/(:num)/delete', 'Transbo::deletePendingTruck/$1');
+    $routes->get('camvilles/(:alphanum)', 'Transbo::camVilles/$1');
     $routes->post('lines', 'Transbo::addLine');
     $routes->post('lines/(:num)/amount', 'Transbo::updateAmount/$1');
     $routes->post('lines/(:num)/weight', 'Transbo::updateWeight/$1');
     $routes->delete('lines/(:num)', 'Transbo::deleteLine/$1');
+    $routes->post('lines/(:num)/delete', 'Transbo::deleteLine/$1');
     $routes->delete('(:num)', 'Transbo::deleteTransfer/$1');
+    $routes->post('(:num)/delete', 'Transbo::deleteTransfer/$1');
 });
 $routes->add('sanivan/getsecteurs_by_ville', 'Gestion::getSecteursByVille');
 $routes->add('sanivan/getsecteursbyville', 'Gestion::getSecteursByVille');

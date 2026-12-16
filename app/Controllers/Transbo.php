@@ -73,6 +73,11 @@ class Transbo extends BaseController
         return $this->response->setJSON(['ok' => true]);
     }
 
+    public function camVilles(string $camion): ResponseInterface
+    {
+        return $this->response->setJSON(['ok' => true] + (new TransboModel())->getCamRamassage($camion));
+    }
+
     public function deletePendingTruck(int $lineId): ResponseInterface
     {
         if (! (new TransboModel())->deletePendingTruck($lineId)) {
@@ -88,12 +93,23 @@ class Transbo extends BaseController
         $box = trim((string) $this->request->getPost('box'));
         $commandId = (int) $this->request->getPost('command');
         $model = new TransboModel();
-        $weight = $model->supportsWeight() ? $this->parseNumber($this->request->getPost('weight')) : 0.0;
+        $weight = $this->parseNumber($this->request->getPost('weight'));
         $amount = $this->parseNumber($this->request->getPost('amount'));
         if ($transferId <= 0 || $box === '' || $weight === null || $amount === null) {
             return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'error' => 'Vérifiez le contenant, le poids et le montant.']);
         }
-        if (! $model->addLine($transferId, $box, $commandId, $weight, $amount)) {
+        $villesPoids = [];
+        $villesJson = json_decode((string) $this->request->getPost('villes'), true);
+        if (is_array($villesJson)) {
+            foreach ($villesJson as $vp) {
+                $ville = trim((string) ($vp['ville'] ?? ''));
+                $poids = $this->parseNumber($vp['poids'] ?? '');
+                if ($ville !== '' && ($vp['poids'] === null || $poids === null || $poids >= 0)) {
+                    $villesPoids[] = ['ville' => $ville, 'poids' => $poids];
+                }
+            }
+        }
+        if (! $model->addLine($transferId, $box, $commandId, $weight, $amount, $villesPoids)) {
             return $this->response->setStatusCode(409)->setJSON(['ok' => false, 'error' => 'Le transfert ou le contenant n’est plus disponible.']);
         }
 

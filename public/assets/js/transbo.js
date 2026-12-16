@@ -4,7 +4,7 @@ const transboBaseUrl = document.body.dataset.baseUrl || '';
 const transboHasWeight = document.body.dataset.hasWeight === '1';
 
 async function transboRequest(path, method = 'GET', data = null) {
-    const options = { method, headers: { Accept: 'application/json' } };
+    const options = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
     if (data !== null) {
         options.headers['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
         options.body = new URLSearchParams(data);
@@ -18,7 +18,8 @@ async function transboRequest(path, method = 'GET', data = null) {
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
         const where = response.url ? ' [' + new URL(response.url).pathname + ']' : '';
-        throw new Error(response.ok ? 'Réponse serveur invalide' + where + '.' : 'Session expirée ou accès refusé.');
+        const status = ' (HTTP ' + response.status + ')';
+        throw new Error((response.ok ? 'Réponse serveur invalide' : 'Réponse serveur refusée') + status + where + '.');
     }
     const result = await response.json();
     if (!response.ok || result.ok !== true) {
@@ -96,7 +97,7 @@ async function addTruck() {
 async function deletePendingTruck(lineId) {
     if (!window.confirm('Retirer ce camion de la liste des camions à vider?')) return;
     try {
-        await transboRequest('rolloff/transbo/trucks/' + lineId, 'DELETE');
+        await transboRequest('rolloff/transbo/trucks/' + lineId + '/delete', 'POST');
         window.location.reload();
     } catch (error) {
         showRequestError(error);
@@ -128,7 +129,7 @@ function transboNormalize(str) {
     return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
-function dropToTransfer(event, transferId) {
+async function dropToTransfer(event, transferId) {
     event.preventDefault();
     event.currentTarget.classList.remove('drag-over');
     let item;
@@ -152,19 +153,89 @@ function dropToTransfer(event, transferId) {
     document.getElementById('dropBoxLabel').value = item.box;
     document.getElementById('dropCommandId').value = item.commandId || 0;
     document.getElementById('dropCommandLabel').value = item.commandNumber || '';
-    document.getElementById('dropWeight').value = item.weight && item.weight !== '0' ? item.weight : '';
+    const dropWeightEl = document.getElementById('dropWeight');
+    dropWeightEl.value = item.weight && item.weight !== '0' ? item.weight : '';
     document.getElementById('dropAmount').value = '150,00';
     document.getElementById('dropType').textContent = event.currentTarget.dataset.transferType || '';
+    await fillDropVilles(item.box);
     document.getElementById('dropDialog').showModal();
 }
 
-async function saveTransferLine() {
-    const weight = transboHasWeight ? document.getElementById('dropWeight').value.trim().replace(',', '.') : '0';
-    const amount = document.getElementById('dropAmount').value.trim().replace(',', '.');
-    if (transboHasWeight && (weight === '' || !Number.isFinite(Number(weight)) || Number(weight) < 0)) {
-        window.alert('Veuillez entrer un poids approximatif valide.');
+// Camion de ramassage (CAM-x) : affiche un poids par ville de sa journée
+// de ramassage (suivi MAT ouvert sinon dernier jour réel — camion
+// accidenté sans suivi confirmé). Boîte ou villes introuvables : champ
+// poids unique conservé.
+async function fillDropVilles(box) {
+    const villesBlock = document.getElementById('dropVillesBlock');
+    const villesList = document.getElementById('dropVillesList');
+    const weightBlock = document.getElementById('dropWeightBlock');
+    villesList.innerHTML = '';
+    villesBlock.style.display = 'none';
+    weightBlock.style.display = '';
+    const camMatch = /^CAM-(.+)$/i.exec(box || '');
+    if (!camMatch) return;
+    let ram;
+    try {
+        ram = await transboRequest('rolloff/transbo/camvilles/' + encodeURIComponent(camMatch[1]));
+    } catch (error) {
         return;
     }
+    if (!ram.villes || ram.villes.length === 0) return;
+    weightBlock.style.display = 'none';
+    villesBlock.style.display = '';
+    document.getElementById('dropVillesDate').textContent = ram.dteramassage || '';
+    for (const ville of ram.villes) {
+        const row = document.createElement('div');
+        row.className = 'd-flex align-items-center gap-2 mb-1';
+        const label = document.createElement('span');
+        label.className = 'flex-grow-1';
+        label.textContent = ville;
+        const input = document.createElement('input');
+        input.className = 'form-control transbo-ville-poids';
+        input.style.maxWidth = '120px';
+        input.inputMode = 'decimal';
+        input.dataset.ville = ville;
+        input.placeholder = '0,00';
+        row.appendChild(label);
+        row.appendChild(input);
+        villesList.appendChild(row);
+    }
+}
+
+async function saveTransferLine() {
+    let weight;
+    const villes = [];
+    const villeInputs = document.querySelectorAll('#dropVillesList .transbo-ville-poids');
+    if (document.getElementById('dropVillesBlock').style.display !== 'none' && villeInputs.length > 0) {
+        let total = 0;
+        let hasValue = false;
+        for (const input of villeInputs) {
+            const raw = input.value.trim().replace(',', '.');
+            if (raw === '') {
+                villes.push({ ville: input.dataset.ville, poids: null });
+                continue;
+            }
+            if (!Number.isFinite(Number(raw)) || Number(raw) < 0) {
+                window.alert('Veuillez entrer un poids valide pour ' + input.dataset.ville + '.');
+                return;
+            }
+            hasValue = true;
+            total += Number(raw);
+            villes.push({ ville: input.dataset.ville, poids: Number(raw) });
+        }
+        if (!hasValue) {
+            window.alert('Veuillez entrer un poids pour au moins une ville.');
+            return;
+        }
+        weight = String(total);
+    } else {
+        weight = document.getElementById('dropWeight').value.trim().replace(',', '.');
+        if (weight === '' || !Number.isFinite(Number(weight)) || Number(weight) < 0) {
+            window.alert('Veuillez entrer un poids approximatif valide.');
+            return;
+        }
+    }
+    const amount = document.getElementById('dropAmount').value.trim().replace(',', '.');
     if (amount === '' || !Number.isFinite(Number(amount)) || Number(amount) < 0) {
         window.alert('Veuillez entrer un montant valide.');
         return;
@@ -175,7 +246,8 @@ async function saveTransferLine() {
             box: document.getElementById('dropBox').value,
             command: Number(document.getElementById('dropCommandId').value),
             weight,
-            amount
+            amount,
+            villes: JSON.stringify(villes)
         });
         closeDialog('dropDialog');
         // Rouvre automatiquement la grande fenêtre du transfert après
@@ -285,7 +357,7 @@ async function updateTransferLine(lineId, field, value) {
 async function deleteTransferLine(lineId, transferId) {
     if (!window.confirm('Retirer cette ligne du transfert?')) return;
     try {
-        await transboRequest('rolloff/transbo/lines/' + lineId, 'DELETE');
+        await transboRequest('rolloff/transbo/lines/' + lineId + '/delete', 'POST');
         await editTransfer(transferId);
     } catch (error) {
         showRequestError(error);
@@ -295,7 +367,7 @@ async function deleteTransferLine(lineId, transferId) {
 async function deleteTransfer(id) {
     if (!window.confirm('Supprimer ce transfert? Les lignes doivent d’abord être retirées.')) return;
     try {
-        await transboRequest('rolloff/transbo/' + id, 'DELETE');
+        await transboRequest('rolloff/transbo/' + id + '/delete', 'POST');
         window.location.reload();
     } catch (error) {
         showRequestError(error);
