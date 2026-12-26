@@ -57,10 +57,12 @@ class Sanivan extends BaseController
             mkdir($upload_dir, 0755, TRUE);
         }
 
-        // APRÈS — garder le nom original envoyé par l'application
-        $originalName = $_FILES['pdf']['name'];                    // ex: Blainville_D_07.43_2026-04-06.pdf
-        $safeName = preg_replace('/[^A-Za-z0-9_.\-]/', '_', pathinfo($originalName, PATHINFO_FILENAME));
-        $safeName = $safeName . '.pdf';
+        // APRÈS — garder le nom original envoyé par l'application,
+        // converti au nouveau format si la tablette envoie l'ancien
+        // (Ville_M_12.23_2026-04-06.pdf -> 06-AVRIL-2026 - Ville - M - 12.23.pdf)
+        $originalName = $_FILES['pdf']['name'];                    // ex: 06-AVRIL-2026 - VALLEYFIELD - D - 12.23.pdf
+        $safeName = preg_replace('/[^\p{L}\p{N}_.\- ]/u', '_', pathinfo($originalName, PATHINFO_FILENAME));
+        $safeName = $this->_ticketFilename($safeName . '.pdf');
 
         $config = [
             'upload_path' => $upload_dir,
@@ -130,6 +132,36 @@ class Sanivan extends BaseController
      * @param int         $http_code
      * @param array|null  $data
      */
+    /**
+     * Convertit un nom de ticket tablette (Ville_M_12_23_YYYY-MM-DD.pdf)
+     * vers le nouveau format (JJ-MOIS-AAAA - VILLE - M - 12.23.pdf).
+     * Retourne le nom tel quel s'il n'est pas reconnu.
+     */
+    private function _ticketFilename(string $base): string
+    {
+        static $moisFr = ['01'=>'JANVIER','02'=>'FÉVRIER','03'=>'MARS','04'=>'AVRIL','05'=>'MAI','06'=>'JUIN','07'=>'JUILLET','08'=>'AOÛT','09'=>'SEPTEMBRE','10'=>'OCTOBRE','11'=>'NOVEMBRE','12'=>'DÉCEMBRE'];
+        if (preg_match('/^(.*)_([A-Za-zÀ-Ý])_([0-9]+(?:[.,_][0-9]+)?)_(\d{4})-(\d{2})-(\d{2})(\d*)\.pdf$/u', $base, $m) !== 1) {
+            return $base;
+        }
+        if (! isset($moisFr[$m[5]])) {
+            return $base;
+        }
+        $ville = trim(str_replace('_', '-', $m[1]));
+        $tonnage = (string) (float) str_replace(['_', ','], '.', $m[3]);
+        if ($tonnage === '') {
+            $tonnage = '0';
+        }
+        $parts = [$m[6] . '-' . $moisFr[$m[5]] . '-' . $m[4]];
+        if ($ville !== '') {
+            $parts[] = $ville;
+        }
+        if ($m[2] !== '') {
+            $parts[] = mb_strtoupper($m[2]);
+        }
+        $parts[] = $tonnage;
+        return implode(' - ', $parts) . ($m[7] !== '' ? ' (' . ((int) $m[7] + 1) . ')' : '') . '.pdf';
+    }
+
     private function _json_response($ok, $error = NULL, $http_code = 200, $data = NULL)
     {
         $this->output

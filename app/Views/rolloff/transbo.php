@@ -53,7 +53,7 @@
       <a class="btn btn-outline-secondary" href="<?= esc(base_url('admin')) ?>">Retour au tableau de bord</a>
     </div>
     <p class="text-muted">Base de données : rdfroutes_daoust — <span id="activeDate"><?= esc($ActiveDate) ?></span></p>
-    <?php if (! $hasWeight): ?><div class="alert alert-warning" role="alert">Le tonnage n’est pas disponible : la colonne <code>transbo_lignes.poids</code> est absente de la base distante. Les transferts et montants restent utilisables.</div><?php endif; ?>
+    <?php if (! $hasWeight): ?><div class="alert alert-info" role="alert">Le tonnage est conservé localement (colonne <code>transbo_lignes.poids</code> absente de la base distante). Les transferts, montants et tonnages restent utilisables.</div><?php endif; ?>
 
     <div class="transbo-grid">
       <section class="transbo-card">
@@ -146,8 +146,12 @@
       <div class="dialog-header"><h2>Ajouter au transfert : <span id="dropType"></span></h2><button class="btn-close" type="button" onclick="closeDialog('dropDialog')" aria-label="Fermer"></button></div>
       <input type="hidden" id="dropTransferId"><input type="hidden" id="dropBox"><input type="hidden" id="dropCommandId">
       <div class="mb-3"><label class="form-label">Contenant</label><input id="dropBoxLabel" class="form-control" readonly></div>
-      <div class="mb-3"><label class="form-label">N° de commande</label><input id="dropCommandLabel" class="form-control" readonly></div>
-      <?php if ($hasWeight): ?><div class="mb-3"><label class="form-label">Poids approximatif (tonnes)</label><input id="dropWeight" class="form-control" inputmode="decimal"></div><?php endif; ?>
+      <input type="hidden" id="dropCommandLabel">
+      <div class="mb-3" id="dropVillesBlock" style="display:none">
+        <label class="form-label">Poids par ville (tonnes) — ramassage du <span id="dropVillesDate"></span></label>
+        <div id="dropVillesList"></div>
+      </div>
+      <div class="mb-3" id="dropWeightBlock"><label class="form-label">Poids approximatif (tonnes)</label><input id="dropWeight" class="form-control" inputmode="decimal"></div>
       <div class="mb-3"><label class="form-label">Montant ($) pour cette boîte</label><input id="dropAmount" class="form-control" value="150,00" inputmode="decimal"></div>
       <div class="d-flex justify-content-end gap-2"><button class="btn btn-secondary" type="button" onclick="closeDialog('dropDialog')">Annuler</button><button class="btn btn-primary" type="button" onclick="saveTransferLine()">Confirmer</button></div>
     </div>
@@ -174,6 +178,6 @@
   </dialog>
 
   <script src="<?= esc(base_url('assets/vendor5/bootstrap.bundle.min.js')) ?>"></script>
-  <script src="<?= esc(base_url('assets/js/transbo.js')) ?>"></script>
+  <script src="<?= esc(base_url('assets/js/transbo.js?v=' . (string) filemtime(FCPATH . 'assets/js/transbo.js'))) ?>"></script>
 </body>
 </html>

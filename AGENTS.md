@@ -445,6 +445,22 @@ L'app est servie à la **racine** du sous-domaine (pas de `/ci4/`) et
 tourne en **mode autonome** — aucun lien HTTP ou applicatif vers Legacy :
 le but est de prouver que CI4 est complet avant le retrait de Legacy.
 
+### Déploiement prod Legacy par ZIP (2026-12-26)
+
+⚠️ **Permissions après extraction** : les fichiers extraits d'un ZIP via le
+gestionnaire de fichiers cPanel arrivent en `666` (docroot Legacy :
+`/home/sanivan/public_html`, PHP 7.4.34). Un script PHP racine en `666`
+n'est pas servi : le serveur le traite comme absent et renvoie la page
+404 de CodeIgniter (même réponse qu'un fichier inexistant). Passer les
+fichiers en `644` dans le gestionnaire de fichiers corrige le problème
+(vérifié sur `upload.php`, qui n'acceptait plus les billets des tablettes
+du 16 au 26 décembre 2026). Les contrôleurs inclus par `index.php`
+ne sont pas touchés.
+
+Vérification après correction — un GET doit renvoyer le JSON du script :
+`curl https://www.robert-daoust.ca/upload.php` →
+`{"success":false,"message":"Méthode HTTP invalide"}`.
+
 ### Assets : copie épurée + migration Bootstrap 5 (2026-11-09)
 
 `public/assets/` contient **uniquement les ~390 fichiers réellement

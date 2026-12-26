@@ -114,10 +114,13 @@ class TransboModel
         }
         $matTrucks = $this->dbLocal->query($sql . ' ORDER BY s.nocamion', $binds)->getResultArray();
 
+        // IsTransBO peut rester à 1 après la fermeture d'un transfert;
+        // un transfert ouvert est la source de vérité pour la réservation.
         $availableBoxes = $this->db->query(
-            "SELECT NoBoite, TypeBoite FROM boites WHERE isdeleted = 0 "
-            . "AND Place = 'COUR (2117 HARWOOD)' AND IsTransBO = 0 AND TypeBoite NOT LIKE '%Com%' "
-            . "ORDER BY TypeBoite, LPAD(TRIM(NoBoite), 3, '0')"
+            "SELECT b.NoBoite, b.TypeBoite FROM boites b WHERE b.isdeleted = 0 "
+            . "AND b.Place = 'COUR (2117 HARWOOD)' AND b.TypeBoite NOT LIKE '%Com%' "
+            . "AND NOT EXISTS (SELECT 1 FROM transbo t WHERE t.boite = b.NoBoite AND t.IsClose = 0) "
+            . "ORDER BY b.TypeBoite, LPAD(TRIM(b.NoBoite), 3, '0')"
         )->getResultArray();
 
         $trucks = $this->dbLocal->query(
@@ -173,14 +176,52 @@ class TransboModel
             . 'FROM transbo_lignes WHERE IsClose = 0 AND idtransfert = ? ORDER BY id',
             [$id]
         )->getResultArray();
+
+        // Infos locales (tonnage/villes/date ramassage) — BD gestionvilles
+        $infos = [];
+        if ($lines !== []) {
+            $ids = array_column($lines, 'id');
+            foreach ($this->dbLocal->table('transbo_lignes_info')
+                ->whereIn('idligne', $ids)->get()->getResultArray() as $info) {
+                $infos[(int) $info['idligne']] = $info;
+            }
+        }
+        $villesPoids = [];
+        if ($infos !== []) {
+            foreach ($this->dbLocal->table('transbo_lignes_villes')
+                ->whereIn('idligne', $ids)->orderBy('id')->get()->getResultArray() as $vp) {
+                $villesPoids[(int) $vp['idligne']][] = $vp;
+            }
+        }
+        $hasLocal = $infos !== [];
+        foreach ($lines as &$line) {
+            $info = $infos[(int) $line['id']] ?? null;
+            if ($info !== null) {
+                if ((float) $line['poids'] === 0.0 && $info['tonnage'] !== null) {
+                    $line['poids'] = $info['tonnage'];
+                }
+                $line['villes'] = $info['villes'];
+                $line['dteramassage'] = $info['dteramassage'];
+                $line['nocamion'] = $info['nocamion'];
+                $line['villes_poids'] = $villesPoids[(int) $line['id']] ?? [];
+            }
+        }
+        unset($line);
+
         $totals = $this->db->query(
             'SELECT COUNT(id) AS nb_lignes, IFNULL(SUM(montant), 0) AS montant, '
             . $weightTotal . ' AS tonnage FROM transbo_lignes '
             . 'WHERE IsClose = 0 AND idtransfert = ?',
             [$id]
         )->getRowArray();
+        if (! $hasWeight && $hasLocal) {
+            $totals['tonnage'] = array_sum(array_map(
+                static fn (array $l): float => (float) $l['poids'],
+                $lines
+            ));
+        }
 
-        return ['lines' => $lines, 'totals' => $totals, 'hasWeight' => $hasWeight];
+        return ['lines' => $lines, 'totals' => $totals, 'hasWeight' => $hasWeight || $hasLocal];
     }
 
     public function createTransfer(string $typeKey): bool
@@ -215,7 +256,9 @@ class TransboModel
         if ($boxNo !== '') {
             $box = $this->db->table('boites')->select('NoBoite, HaveMat, idcommande')
                 ->where('NoBoite', $boxNo)->where('isdeleted', 0)
-                ->where('Place', 'COUR (2117 HARWOOD)')->where('IsTransBO', 0)->get()->getRowArray();
+                ->where('Place', 'COUR (2117 HARWOOD)')
+                ->where('NOT EXISTS (SELECT 1 FROM transbo t WHERE t.boite = boites.NoBoite AND t.IsClose = 0)', null, false)
+                ->get()->getRowArray();
             if ($box === null) {
                 return false;
             }
@@ -297,7 +340,43 @@ class TransboModel
         return $this->db->affectedRows() > 0;
     }
 
-    public function addLine(int $transferId, string $boxNo, int $commandId, float $weight, float $amount): bool
+    /**
+     * Villes et journée de ramassage d'un camion : suivi MAT ouvert
+     * (idstatut 2) sinon — camion accidenté, suivi jamais confirmé —
+     * la dernière journée où le camion a réellement ramassé.
+     */
+    public function getCamRamassage(string $camion): array
+    {
+        $suivi = $this->dbLocal->table('suiviscamion')->select('datestart')
+            ->where('nocamion', $camion)->where('idstatut', 2)
+            ->where('dateend IS NULL')->orderBy('id', 'desc')->limit(1)
+            ->get()->getRowArray();
+        $dte = $suivi !== null ? substr((string) $suivi['datestart'], 0, 10) : null;
+        if ($dte === null) {
+            $row = $this->dbLocal->query(
+                'SELECT MAX(c.DateJour) AS dte FROM cedules c
+                  WHERE (c.NOCAMION = ? OR c.remplace_cam = ?)
+                    AND EXISTS (SELECT 1 FROM info_villes iv WHERE iv.idcedule = c.ID)',
+                [$camion, $camion]
+            )->getRowArray();
+            $dte = $row !== null && $row['dte'] !== null ? substr((string) $row['dte'], 0, 10) : null;
+        }
+
+        return ['dteramassage' => $dte, 'villes' => $dte !== null ? $this->getVillesRamassage($camion, $dte) : []];
+    }
+
+    private function getVillesRamassage(string $camion, string $dte): array
+    {
+        return array_column($this->dbLocal->query(
+            "SELECT DISTINCT v.Nom FROM cedules c
+               INNER JOIN ville v ON v.id = c.idvilles
+              WHERE c.DateJour = ? AND (c.NOCAMION = ? OR c.remplace_cam = ?)
+              ORDER BY v.Nom",
+            [$dte, $camion, $camion]
+        )->getResultArray(), 'Nom');
+    }
+
+    public function addLine(int $transferId, string $boxNo, int $commandId, float $weight, float $amount, array $villesPoids = []): bool
     {
         $transfer = $this->getTransfer($transferId);
         if ($transfer === null || $weight < 0 || $amount < 0) {
@@ -306,7 +385,7 @@ class TransboModel
 
         if (preg_match('/^CAM-(.+)$/i', $boxNo, $matches) === 1) {
             $camion = $matches[1];
-            $suivi = $this->dbLocal->table('suiviscamion')->select('id, TypeDechet')
+            $suivi = $this->dbLocal->table('suiviscamion')->select('id, TypeDechet, datestart')
                 ->where('nocamion', $camion)->where('idstatut', 2)
                 ->where('dateend IS NULL')->orderBy('id', 'desc')->limit(1)->get()->getRowArray();
             $pending = $this->db->table('transbo_lignes')->select('id')
@@ -329,9 +408,11 @@ class TransboModel
             $this->db->transBegin();
             if ($pending !== null) {
                 $this->db->table('transbo_lignes')->where('id', $pending['id'])->update($changes);
+                $idLigne = (int) $pending['id'];
             } else {
                 $line = $changes + ['idcommande' => $commandId, 'boite' => $boxNo, 'materiau' => ''];
                 $this->db->table('transbo_lignes')->insert($line);
+                $idLigne = (int) $this->db->insertID();
             }
             if (! $this->db->transStatus()) {
                 $this->db->transRollback();
@@ -347,12 +428,15 @@ class TransboModel
                     ->update(['dateend' => date('Y-m-d H:i:s')]);
             }
 
+            $this->saveLineInfo($idLigne, $camion, $suivi['datestart'] ?? null, $weight, $villesPoids);
+
             return true;
         }
 
         $box = $this->db->table('boites')->select('NoBoite, HaveMat, idcommande')
             ->where('NoBoite', $boxNo)->where('isdeleted', 0)->where('HaveMat', 1)
-            ->where('IsTransBO', 0)->get()->getRowArray();
+            ->where('NOT EXISTS (SELECT 1 FROM transbo t WHERE t.boite = boites.NoBoite AND t.IsClose = 0)', null, false)
+            ->get()->getRowArray();
         if ($box === null) {
             return false;
         }
@@ -384,7 +468,49 @@ class TransboModel
         }
         $this->db->transCommit();
 
+        $this->saveLineInfo((int) $this->db->insertID(), '', null, $weight, $villesPoids);
+
         return true;
+    }
+
+    /**
+     * Infos locales d'une ligne transbo (BD gestionvilles — jamais sur
+     * rdfroutes) : tonnage saisi + villes/date du ramassage du camion.
+     * $villesPoids = lignes ['ville' => nom, 'poids' => ?float] saisies
+     * par le superviseur (un poids par ville ramassée).
+     */
+    private function saveLineInfo(int $idLigne, string $camion, ?string $dteRamassage, float $weight, array $villesPoids = []): void
+    {
+        if ($idLigne <= 0) {
+            return;
+        }
+        if ($camion !== '' && $dteRamassage === null) {
+            $dteRamassage = $this->getCamRamassage($camion)['dteramassage'];
+        }
+        $dte = $dteRamassage !== null ? substr($dteRamassage, 0, 10) : null;
+        if ($villesPoids !== []) {
+            $villes = implode(', ', array_map(
+                static fn (array $vp): string => (string) $vp['ville'],
+                $villesPoids
+            ));
+        } else {
+            $villes = $camion !== '' && $dte !== null ? implode(', ', $this->getVillesRamassage($camion, $dte)) : '';
+        }
+        $this->dbLocal->table('transbo_lignes_info')->upsert([
+            'idligne'      => $idLigne,
+            'nocamion'     => $camion,
+            'dteramassage' => $dte,
+            'villes'       => $villes,
+            'tonnage'      => $weight,
+        ]);
+        $this->dbLocal->table('transbo_lignes_villes')->where('idligne', $idLigne)->delete();
+        foreach ($villesPoids as $vp) {
+            $this->dbLocal->table('transbo_lignes_villes')->insert([
+                'idligne'  => $idLigne,
+                'nomville' => mb_substr((string) $vp['ville'], 0, 80),
+                'tonnage'  => $vp['poids'],
+            ]);
+        }
     }
 
     public function updateAmount(int $lineId, float $amount): bool
@@ -398,10 +524,16 @@ class TransboModel
 
     public function updateWeight(int $lineId, float $weight): bool
     {
-        if (! $this->supportsWeight() || $weight < 0 || $this->getEditableLine($lineId) === null) {
+        if ($weight < 0 || $this->getEditableLine($lineId) === null) {
             return false;
         }
-        $this->db->table('transbo_lignes')->where('id', $lineId)->where('IsClose', 0)->update(['poids' => $weight]);
+        if ($this->supportsWeight()) {
+            $this->db->table('transbo_lignes')->where('id', $lineId)->where('IsClose', 0)->update(['poids' => $weight]);
+        }
+        $this->dbLocal->table('transbo_lignes_info')->upsert([
+            'idligne' => $lineId,
+            'tonnage' => $weight,
+        ]);
         return true;
     }
 
@@ -440,6 +572,8 @@ class TransboModel
                 [substr($boite, 4)]
             );
         }
+        $this->dbLocal->table('transbo_lignes_info')->where('idligne', $lineId)->delete();
+        $this->dbLocal->table('transbo_lignes_villes')->where('idligne', $lineId)->delete();
 
         return true;
     }
