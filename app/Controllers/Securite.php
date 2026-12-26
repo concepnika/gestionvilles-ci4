@@ -41,7 +41,24 @@ class Securite extends BaseController
             return redirect()->to(gv_url() . 'admin/securite');
         }
 
-        $actif        = $model->estActif($idUser);
+        try {
+            $actif = $model->estActif($idUser);
+        } catch (\Throwable $e) {
+            // Table non déployée ou illisible : page explicite, pas de 500.
+            log_message('error', '[2FA] ' . $e->getMessage());
+
+            return $this->response->setBody(view('admin/securite_2fa', [
+                'privilege'    => $this->session->userdata('privilege'),
+                'actif'        => false,
+                'secret'       => '',
+                'uriQr'        => null,
+                'nom'          => trim(($user->prenom ?? '') . ' ' . ($user->nom ?? '')),
+                'erreur'       => 'Double authentification non configurée sur ce serveur (table webuser_2fa absente). Contactez l\'administrateur.',
+                'succes'       => '',
+                'codesSecours' => [],
+            ]));
+        }
+
         $secret       = null;
         $uriQr        = null;
         if (! $actif) {
@@ -106,6 +123,10 @@ class Securite extends BaseController
         } catch (RuntimeException $e) {
             log_message('error', '[2FA] usager ' . $idUser . ' : ' . $e->getMessage());
             $this->session->set_flashdata(self::FLASH_ERREUR, $e->getMessage());
+        } catch (\Throwable $e) {
+            // Table non déployée ou erreur BD : refus explicite, pas de 500.
+            log_message('error', '[2FA] usager ' . $idUser . ' : ' . $e->getMessage());
+            $this->session->set_flashdata(self::FLASH_ERREUR, 'Double authentification non configurée sur ce serveur (table webuser_2fa absente). Contactez l\'administrateur.');
         }
     }
 

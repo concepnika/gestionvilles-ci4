@@ -62,7 +62,7 @@
       </div>
     <?php endif; ?>
 
-    <?php if (! $actif): ?>
+    <?php if (! $actif && $secret !== ''): ?>
       <section class="card mb-3">
         <div class="card-body">
           <h2 class="h5 card-title">1. Enregistrer l'application</h2>

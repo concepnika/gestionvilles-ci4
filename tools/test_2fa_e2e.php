@@ -201,6 +201,20 @@ ok(str_contains($body, 'tentatives'), 'verrou 15 min après 5 échecs');
 $r = $db->query('SELECT verrou_jusqu FROM webuser_2fa WHERE id_user = ' . TEST_ID);
 ok(strtotime($r->fetch_assoc()['verrou_jusqu']) > time(), 'verrou_jusqu enregistré en base');
 
+// ─── 9. Table absente → connexion sans 2FA (déploiement incomplet) ───
+$db->query('DROP TABLE webuser_2fa');
+http('GET', '/admin/quitter', null, $jar);
+[$c, $loc] = http('POST', '/admin/tableau_de_bord', [
+    'email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0',
+], $jar);
+ok(isRedir($c) && str_contains($loc, '/admin'), 'table absente → login normal (got ' . $c . ' → ' . $loc . ')');
+// La page de gestion affiche un message explicite au lieu d'une 500.
+[$c, , $body] = http('GET', '/admin/securite', null, $jar);
+ok($c === 200 && str_contains($body, 'non configurée'), 'page /admin/securite sans la table → message explicite');
+$sql = file_get_contents(__DIR__ . '/webuser_2fa.sql');
+$db->multi_query($sql);
+do { $db->store_result(); } while ($db->more_results() && $db->next_result());
+
 // ─── Nettoyage ───
 $db->query('DELETE FROM webuser_2fa WHERE id_user = ' . TEST_ID);
 $db->query('DELETE FROM webuser WHERE id_user = ' . TEST_ID);

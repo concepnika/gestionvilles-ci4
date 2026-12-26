@@ -68,11 +68,18 @@ class Login extends BaseController
         try {
             $protege = (new UserTwoFactorModel())->estActif((int) $user->id_user);
         } catch (\Throwable $e) {
-            // Table webuser_2fa absente ou illisible : on ne laisse pas
-            // passer un code non vérifié — l'échec reste explicite.
-            log_message('error', '[2FA] ' . $e->getMessage());
+            if ($this->tableAbsente($e)) {
+                // Table non déployée : aucun usager ne peut être protégé,
+                // bloquer la connexion serait injustifié. Avertissement.
+                log_message('warning', '[2FA] table webuser_2fa absente — connexion sans 2FA');
+                $protege = false;
+            } else {
+                // Table illisible (connexion, droits…) : on ne laisse pas
+                // passer un code non vérifié — l'échec reste explicite.
+                log_message('error', '[2FA] ' . $e->getMessage());
 
-            return $this->loginForm($this->messageIndisponible(), $email, 500);
+                return $this->loginForm($this->messageIndisponible(), $email, 500);
+            }
         }
         if ($protege) {
             $this->session->set_userdata(self::ATTENTE_2FA, [
@@ -103,9 +110,14 @@ class Login extends BaseController
             // Attente expirée ou compte devenu non protégé : on repart de la connexion.
             $protege = $user !== null && $model->estActif((int) $user->id_user);
         } catch (\Throwable $e) {
-            log_message('error', '[2FA] ' . $e->getMessage());
+            if ($this->tableAbsente($e)) {
+                log_message('warning', '[2FA] table webuser_2fa absente — connexion sans 2FA');
+                $protege = false;
+            } else {
+                log_message('error', '[2FA] ' . $e->getMessage());
 
-            return $this->loginForm($this->messageIndisponible(), '', 500);
+                return $this->loginForm($this->messageIndisponible(), '', 500);
+            }
         }
         if (! $protege) {
             $this->session->unset_userdata(self::ATTENTE_2FA);
@@ -187,6 +199,21 @@ class Login extends BaseController
     private function messageIndisponible(): string
     {
         return 'Double authentification indisponible (table webuser_2fa). Contactez l\'administrateur.';
+    }
+
+    /**
+     * Vrai si l'erreur signifie seulement que la table webuser_2fa n'est
+     * pas déployée (MySQL 1146, SQLite « no such table ») — cas où la
+     * 2FA ne peut protéger personne, donc sans risque de contournement.
+     */
+    private function tableAbsente(\Throwable $e): bool
+    {
+        $msg = $e->getMessage();
+
+        return $e->getCode() === 1146
+            || str_contains($msg, "doesn't exist")
+            || str_contains($msg, "n'existe pas")
+            || str_contains($msg, 'no such table');
     }
 
     /** Codes TOTP et de secours : ni espaces ni tiret, en majuscules. */
