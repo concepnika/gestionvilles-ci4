@@ -130,9 +130,11 @@ CI4 authentifie lui-même contre la table partagée `webuser` et crée une
 session **au format Legacy** (même mécanisme que Legacy, même table).
 
 - `app/Libraries/CompatSession.php` : lit cookie `ci_session` → ligne
-  `ci_sessions` (timestamp > now-7200) ; `create()` insère la ligne +
-  pose le cookie (requis : le cookie Legacy n'arrive jamais sur le vhost
-  CI4) ; `set()`/`remove()`/`destroy()` ; `CompatSessionAdapter` expose
+  `ci_sessions` (timestamp > now-7200) ; `create()` **réutilise l'id du
+  cookie reçu** (INSERT … ON DUPLICATE KEY UPDATE — sinon un vieux
+  `ci_session` du navigateur gagnait et la session de login n'était
+  jamais vue : boucle POST→/admin→/login) ; `set()`/`remove()`/
+  `destroy()` ; `CompatSessionAdapter` expose
   l'API Legacy (`userdata`/`set_userdata`/`flashdata` — auto-créée si
   absente).
 - `app/Libraries/WebuserAuth.php` (2026-10-25) : auth unique des
@@ -195,9 +197,17 @@ authentification » à côté de « Quitter » → `/admin/securite`).
   desactiver/remplacerCodesSecours/verifierCode/utiliserCodeSecours/
   echec/verrouRestant` + `chiffrer/dechiffrer` (service Encryption CI4).
 - `Login::attempt` : mot de passe OK + `estActif` → état d'attente en
-  session (`ATTENTE_2FA`, 10 min) → `GET/POST /login/2fa` (vue
-  `partials/login_2fa`) → `openSession` sinon erreur flash + échec
+  **session CI4 native** (`ATTENTE_2FA`, 5 min) → `GET/POST /login/2fa`
+  (vue `partials/login_2fa`) → `openSession` sinon erreur flash + échec
   comptabilisé.
+- **Session native CI4 pour l'état 2FA** : `attente_2fa`,
+  `secret_2fa_en_cours` et les flash passent par `session()` (cookie
+  `ci4_session` — renommé dans `Config/Session.php` car le nom par
+  défaut `ci_session` entre en collision avec le cookie Legacy),
+  comme dans `activites_centre50`. La session Legacy `ci_sessions`
+  ne sert qu'à l'ouverture de session finale. ⚠️ Ne JAMAIS remettre
+  `cookieName = 'ci_session'` : deux cookies du même nom → la lecture
+  `$_COOKIE` est imprévisible.
 - `app/Controllers/Securite.php` + vue `admin/securite_2fa.php` : page
   de gestion. QR `otpauth://` rendu en local par
   `public/assets/vendor/qrcodejs/qrcode.min.js` (davidshimjs, MIT —

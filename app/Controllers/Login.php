@@ -82,7 +82,9 @@ class Login extends BaseController
             }
         }
         if ($protege) {
-            $this->session->set_userdata(self::ATTENTE_2FA, [
+            // État d'attente dans la session CI4 native (cookie ci4_session)
+            // — pas la session Legacy partagée (pattern activites_centre50).
+            session()->set(self::ATTENTE_2FA, [
                 'user'   => (int) $user->id_user,
                 'expire' => time() + self::ATTENTE_2FA_DUREE,
                 'next'   => $next,
@@ -120,7 +122,7 @@ class Login extends BaseController
             }
         }
         if (! $protege) {
-            $this->session->unset_userdata(self::ATTENTE_2FA);
+            session()->remove(self::ATTENTE_2FA);
 
             return $this->loginForm('Vérification expirée — reconnectez-vous.');
         }
@@ -128,18 +130,18 @@ class Login extends BaseController
         if ($this->request->is('post')) {
             $erreur = $this->verifierCode($model, $user, (string) $this->request->getPost('code'));
             if ($erreur !== null) {
-                $this->session->set_flashdata(self::FLASH_2FA_ERREUR, $erreur);
+                session()->setFlashdata(self::FLASH_2FA_ERREUR, $erreur);
 
                 return redirect()->to(gv_url() . 'login/2fa');
             }
 
-            $this->session->unset_userdata(self::ATTENTE_2FA);
+            session()->remove(self::ATTENTE_2FA);
 
             return $this->openSession($user, (string) $user->email, (string) $attente['next'], (string) $attente['from']);
         }
 
         return $this->response->setBody(view('partials/login_2fa', [
-            'error' => (string) $this->session->flashdata(self::FLASH_2FA_ERREUR),
+            'error' => (string) session()->getFlashdata(self::FLASH_2FA_ERREUR),
         ]));
     }
 
@@ -225,7 +227,7 @@ class Login extends BaseController
     /** État d'attente 2FA de la session, s'il existe et n'a pas expiré. */
     private function attenteTwoFactor(): ?array
     {
-        $attente = $this->session->userdata(self::ATTENTE_2FA);
+        $attente = session()->get(self::ATTENTE_2FA);
 
         return is_array($attente) && (int) ($attente['expire'] ?? 0) >= time() ? $attente : null;
     }
