@@ -106,6 +106,38 @@ function attendreFenetre(): void
 ], $jar);
 ok(isRedir($c) && str_contains($loc, '/admin'), 'login sans 2FA → redirect /admin (got ' . $c . ' → ' . $loc . ')');
 
+// ─── 1b. Cookie périmé/valide-mais-sans-ligne : l'id est RÉUTILISÉ
+// (sinon le vieux cookie du navigateur gagne et la session n'est pas vue) ───
+$stale = 'stale0000000000000000000000000aa';
+$c = curl_init(BASE . 'admin/tableau_de_bord');
+curl_setopt_array($c, [
+    CURLOPT_POST           => true,
+    CURLOPT_POSTFIELDS     => http_build_query(['email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0']),
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HEADER         => true,
+    CURLOPT_FOLLOWLOCATION => false,
+    CURLOPT_COOKIE         => 'ci_session=' . $stale,
+]);
+$raw  = curl_exec($c);
+$head = substr($raw, 0, curl_getinfo($c, CURLINFO_HEADER_SIZE));
+curl_close($c);
+preg_match_all('/^Set-Cookie: ci_session=([0-9a-z]+)/mi', $head, $scm);
+$ids = array_unique($scm[1] ?? []);
+ok(count($ids) === 1 && $ids[0] === $stale, 'cookie périmé → id réutilisé (got ' . implode(',', $ids ?: ['aucun']) . ')');
+$c = curl_init(BASE . 'admin');
+curl_setopt_array($c, [
+    CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true,
+    CURLOPT_FOLLOWLOCATION => false, CURLOPT_COOKIE => 'ci_session=' . $stale,
+]);
+curl_exec($c);
+ok(curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200, 'GET /admin avec l\'id réutilisé → 200');
+curl_close($c);
+// Quitte cette session avant la suite.
+$c = curl_init(BASE . 'admin/quitter');
+curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIE => 'ci_session=' . $stale]);
+curl_exec($c);
+curl_close($c);
+
 // ─── 2. Page de gestion → secret provisoire dans la page ───
 [$c, $loc, $body] = http('GET', '/admin/securite', null, $jar);
 ok($c === 200 && str_contains($body, 'Enregistrer'), 'GET /admin/securite affiche le QR/secret');

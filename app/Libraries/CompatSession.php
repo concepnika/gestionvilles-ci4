@@ -66,28 +66,35 @@ class CompatSession
      */
     public function create(array $data): void
     {
-        self::$loaded = true;
-        // Format d'id Legacy : 32 caracteres [0-9a-v] (sid_bits=5) —
-        // un id 40-hex serait rejete par Legacy lors des appels proxies.
-        $alphabet = '0123456789abcdefghijklmnopqrstuv';
-        self::$sessionId = '';
-        for ($i = 0; $i < 32; $i++) {
-            self::$sessionId .= $alphabet[random_int(0, 31)];
+        // Reutilise l'id du cookie courant : un navigateur peut envoyer
+        // un ci_session pointant vers une ligne absente/expiree (voire
+        // plusieurs cookies du meme nom) — generer un nouvel id laissait
+        // le vieux gagner et la session ouverte n'etait jamais vue.
+        // Legacy ne regenere pas non plus l'id a la connexion.
+        $this->load();
+        if (self::$sessionId === '') {
+            // Format d'id Legacy : 32 caracteres [0-9a-v] (sid_bits=5) —
+            // un id 40-hex serait rejete par Legacy lors des appels proxies.
+            $alphabet = '0123456789abcdefghijklmnopqrstuv';
+            for ($i = 0; $i < 32; $i++) {
+                self::$sessionId .= $alphabet[random_int(0, 31)];
+            }
         }
         // IP vue par Legacy via le proxy interne (sess_match_ip = true) :
         // toutes les requetes proxies partent de 127.0.0.1.
         self::$ipAddress = '127.0.0.1';
-        self::$data = $data;
+        // Fusionne : la session anonyme existante garde ses cles
+        // (site_lang…), les donnees de connexion priment.
+        self::$data = array_merge(self::$data ?? [], $data);
         // Legacy stocke toujours session_id dans les userdata
         // (co_gestion/login : set_userdata('session_id', session_id())).
         self::$data['session_id'] ??= self::$sessionId;
 
-        Database::connect()->table(self::TABLE)->insert([
-            'id' => self::$sessionId,
-            'ip_address' => self::$ipAddress,
-            'timestamp' => time(),
-            'data' => self::encode($data),
-        ]);
+        Database::connect()->query(
+            'INSERT INTO ' . self::TABLE . ' (id, ip_address, timestamp, data) VALUES (?, ?, ?, ?)'
+            . ' ON DUPLICATE KEY UPDATE timestamp = VALUES(timestamp), data = VALUES(data)',
+            [self::$sessionId, self::$ipAddress, time(), self::encode(self::$data)]
+        );
 
         setcookie(self::COOKIE_NAME, self::$sessionId, [
             'path' => '/',
