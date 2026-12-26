@@ -1,0 +1,210 @@
+<?php
+
+// Test de bout en bout de la 2FA sur gestionvillesci4.local.
+// Crée un webuser de test, suit le flux HTTP complet, puis nettoie.
+// Usage : php tools/test_2fa_e2e.php   (Apache + MySQL requis)
+
+const BASE      = 'http://gestionvillesci4.local/';
+const TEST_MAIL = 'test2fa@example.invalid';
+const TEST_PASS = 'Test1234!';
+const PEPPER    = 'nikajhdgsjgdsdssd';
+const TEST_ID   = 999;
+
+require dirname(__DIR__) . '/app/Libraries/Totp.php';
+use App\Libraries\Totp;
+
+$fail = 0;
+function ok(bool $cond, string $label): void
+{
+    global $fail;
+    echo ($cond ? 'PASS' : 'FAIL') . '  ' . $label . PHP_EOL;
+    if (! $cond) {
+        $fail++;
+    }
+}
+
+function isRedir(int $code): bool
+{
+    return $code === 302 || $code === 303;
+}
+
+$db = new mysqli('localhost', 'root', '', 'gestionvilles');
+if ($db->connect_error) {
+    die('MySQL: ' . $db->connect_error . PHP_EOL);
+}
+
+// ─── Préparation : webuser de test ───
+$db->query('DELETE FROM webuser WHERE id_user = ' . TEST_ID);
+$db->query('DELETE FROM webuser_2fa WHERE id_user = ' . TEST_ID);
+$hash  = password_hash(hash_hmac('sha256', TEST_PASS, PEPPER), PASSWORD_DEFAULT);
+$id    = TEST_ID;
+$login = 'test2fa';
+$mail  = TEST_MAIL;
+$stmt  = $db->prepare(
+    'INSERT INTO webuser (id_user, login, pass, nom, prenom, privilege, email, statut, forcechange)
+     VALUES (?, ?, ?, "Test", "DeuxFact", 5, ?, 1, 0)'
+);
+$stmt->bind_param('isss', $id, $login, $hash, $mail);
+ok($stmt->execute(), 'webuser de test créé');
+
+$jar = tempnam(sys_get_temp_dir(), '2fa');
+
+/** Requête HTTP avec jar à cookies partagé ; retourne [code, Location, corps]. */
+function http(string $method, string $url, ?array $post = null, ?string $jar = null): array
+{
+    $c = curl_init(BASE . ltrim($url, '/'));
+    curl_setopt_array($c, [
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_HEADER         => true,
+    ]);
+    if ($jar !== null) {
+        curl_setopt($c, CURLOPT_COOKIEJAR, $jar);
+        curl_setopt($c, CURLOPT_COOKIEFILE, $jar);
+    }
+    if ($post !== null) {
+        curl_setopt($c, CURLOPT_POSTFIELDS, http_build_query($post));
+    }
+    $raw  = curl_exec($c);
+    $code = curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+    $hsz  = curl_getinfo($c, CURLINFO_HEADER_SIZE);
+    $head = substr($raw, 0, $hsz);
+    $body = substr($raw, $hsz);
+    $loc  = preg_match('/^Location:\s*(.+)$/mi', $head, $m) ? trim($m[1]) : '';
+    curl_close($c);
+    return [$code, $loc, $body];
+}
+
+/** Secret provisoire affiché sur la page de gestion (section « clé manuelle »). */
+function secretEnCours(string $jar): string
+{
+    [, , $body] = http('GET', '/admin/securite', null, $jar);
+    preg_match('/<code class="d-block[^>]*>([A-Z2-7]+)<\/code>/', $body, $m);
+    return $m[1] ?? '';
+}
+
+/** Codes de secours présents dans un corps de page déjà reçu
+ *  (le flash ne survit qu'à une seule requête — extraire du même GET). */
+function codesSecoursAffiches(string $body): array
+{
+    preg_match_all('/<code class="d-block[^>]*>([A-Z0-9]{4}-[A-Z0-9]{4})<\/code>/', $body, $mm);
+    return $mm[1] ?? [];
+}
+
+/** Attend le début de la prochaine fenêtre TOTP (30 s). */
+function attendreFenetre(): void
+{
+    $attente = 31 - (time() % 30);
+    echo '… attente ' . $attente . " s (nouvelle fenêtre TOTP)\n";
+    sleep($attente);
+}
+
+// ─── 1. Login sans 2FA → session directe ───
+[$c, $loc] = http('POST', '/admin/tableau_de_bord', [
+    'email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0',
+], $jar);
+ok(isRedir($c) && str_contains($loc, '/admin'), 'login sans 2FA → redirect /admin (got ' . $c . ' → ' . $loc . ')');
+
+// ─── 2. Page de gestion → secret provisoire dans la page ───
+[$c, $loc, $body] = http('GET', '/admin/securite', null, $jar);
+ok($c === 200 && str_contains($body, 'Enregistrer'), 'GET /admin/securite affiche le QR/secret');
+$secret = secretEnCours($jar);
+ok($secret !== '', 'secret provisoire lu dans la page (' . ($secret !== '' ? substr($secret, 0, 6) . '…' : 'absent') . ')');
+
+// ─── 3. Activation avec un mauvais puis le bon code ───
+http('POST', '/admin/securite', ['action' => 'activer', 'code' => '000000'], $jar);
+[, , $body] = http('GET', '/admin/securite', null, $jar);
+ok(str_contains($body, 'Code incorrect'), 'mauvais code rejeté à l\'activation');
+
+$code = Totp::code($secret);
+http('POST', '/admin/securite', ['action' => 'activer', 'code' => $code], $jar);
+[, , $body] = http('GET', '/admin/securite', null, $jar);
+ok(str_contains($body, 'Double authentification activée'), 'activation confirmée');
+$secours = codesSecoursAffiches($body);
+ok(count($secours) === 8, '8 codes de secours affichés (got ' . count($secours) . ')');
+
+$r   = $db->query('SELECT secret FROM webuser_2fa WHERE id_user = ' . TEST_ID);
+$row = $r->fetch_assoc();
+ok($row !== null && $row['secret'] !== $secret, 'secret chiffré en base (≠ clair)');
+
+// ─── 4. Logout → login → étape 2 ───
+http('GET', '/admin/quitter', null, $jar);
+[$c, $loc] = http('POST', '/admin/tableau_de_bord', [
+    'email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0',
+], $jar);
+ok(isRedir($c) && str_contains($loc, '/login/2fa'), 'login avec 2FA → redirect /login/2fa (got ' . $c . ' → ' . $loc . ')');
+
+// La session n'est PAS encore ouverte : /admin doit refuser l'accès.
+[$c, $loc] = http('GET', '/admin', null, $jar);
+ok(isRedir($c) && str_contains($loc, '/login'), 'session non ouverte avant le code (got ' . $c . ' → ' . $loc . ')');
+
+// Mauvais code
+$faux = '123456' === Totp::code($secret) ? '654321' : '123456';
+http('POST', '/login/2fa', ['code' => $faux], $jar);
+[, , $body] = http('GET', '/login/2fa', null, $jar);
+ok(str_contains($body, 'Code incorrect'), 'mauvais code rejeté au login');
+
+// Bon code TOTP — nouvelle fenêtre (l'anti-rejeu refuse le code
+// d'activation, mémorisé comme dernier code utilisé).
+attendreFenetre();
+$codeNow = Totp::code($secret);
+[$c, $loc] = http('POST', '/login/2fa', ['code' => $codeNow], $jar);
+ok(isRedir($c) && str_contains($loc, '/admin'), 'code TOTP accepté → /admin (got ' . $c . ' → ' . $loc . ')');
+[$c] = http('GET', '/admin', null, $jar);
+ok($c === 200, 'session ouverte après le code (got ' . $c . ')');
+
+// ─── 5. Anti-rejeu : le même code TOTP ne doit pas resservir ───
+http('GET', '/admin/quitter', null, $jar);
+http('POST', '/admin/tableau_de_bord', ['email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0'], $jar);
+http('POST', '/login/2fa', ['code' => $codeNow], $jar);
+[, , $body] = http('GET', '/login/2fa', null, $jar);
+ok(str_contains($body, 'Code incorrect'), 'anti-rejeu : même code TOTP refusé');
+
+// ─── 6. Code de secours (usage unique) ───
+$codeSecours = $secours[0];
+[$c, $loc] = http('POST', '/login/2fa', ['code' => $codeSecours], $jar);
+ok(isRedir($c) && str_contains($loc, '/admin'), 'code de secours accepté → /admin (got ' . $c . ' → ' . $loc . ')');
+
+http('GET', '/admin/quitter', null, $jar);
+http('POST', '/admin/tableau_de_bord', ['email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0'], $jar);
+http('POST', '/login/2fa', ['code' => $codeSecours], $jar);
+[, , $body] = http('GET', '/login/2fa', null, $jar);
+ok(str_contains($body, 'Code incorrect'), 'code de secours consommé refusé');
+
+// ─── 7. Désactivation avec un code de secours restant ───
+[$c, $loc] = http('POST', '/login/2fa', ['code' => $secours[1]], $jar);
+ok(isRedir($c) && str_contains($loc, '/admin'), 'reconnexion avec un autre code de secours');
+// Désactivation avec un code de secours (le TOTP courant est le
+// « dernier code » du login → anti-rejeu le refuserait dans la fenêtre).
+http('POST', '/admin/securite', ['action' => 'desactiver', 'code' => $secours[2]], $jar);
+[, , $body] = http('GET', '/admin/securite', null, $jar);
+ok(str_contains($body, 'Double authentification désactivée'), 'désactivation confirmée');
+$r = $db->query('SELECT COUNT(*) n FROM webuser_2fa WHERE id_user = ' . TEST_ID);
+ok((int) $r->fetch_assoc()['n'] === 0, 'ligne webuser_2fa supprimée');
+
+// ─── 8. Verrouillage après 5 échecs ───
+// Réactivation via l'app (session encore ouverte) puis 5 codes erronés.
+$secret2 = secretEnCours($jar);
+http('POST', '/admin/securite', ['action' => 'activer', 'code' => Totp::code($secret2)], $jar);
+[, , $body] = http('GET', '/admin/securite', null, $jar);
+ok(str_contains($body, 'Double authentification activée'), 'réactivation pour le test de verrou');
+
+http('GET', '/admin/quitter', null, $jar);
+http('POST', '/admin/tableau_de_bord', ['email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0'], $jar);
+for ($i = 0; $i < 5; $i++) {
+    http('POST', '/login/2fa', ['code' => '000' . $i], $jar);
+}
+http('POST', '/login/2fa', ['code' => '000999'], $jar);
+[, , $body] = http('GET', '/login/2fa', null, $jar);
+ok(str_contains($body, 'tentatives'), 'verrou 15 min après 5 échecs');
+$r = $db->query('SELECT verrou_jusqu FROM webuser_2fa WHERE id_user = ' . TEST_ID);
+ok(strtotime($r->fetch_assoc()['verrou_jusqu']) > time(), 'verrou_jusqu enregistré en base');
+
+// ─── Nettoyage ───
+$db->query('DELETE FROM webuser_2fa WHERE id_user = ' . TEST_ID);
+$db->query('DELETE FROM webuser WHERE id_user = ' . TEST_ID);
+unlink($jar);
+
+echo PHP_EOL . ($fail === 0 ? 'TOUT PASSE' : $fail . ' ÉCHEC(S)') . PHP_EOL;
+exit($fail === 0 ? 0 : 1);

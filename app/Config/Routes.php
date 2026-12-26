@@ -36,6 +36,12 @@ $routes->add('admin/quitterchauffeur', 'Gestion::logoutchauffeur');
 $routes->add('admin/optionssys', 'Gestion::getOptionSys');
 $routes->add('admin/optionssys/post', 'Gestion::setOptionSys');
 
+// ─── Double authentification (2FA TOTP) des usagers bureau ───
+$routes->get('login/2fa', 'Login::twoFactor');
+$routes->post('login/2fa', 'Login::twoFactor');
+$routes->get('admin/securite', 'Securite::deuxFacteurs');
+$routes->post('admin/securite', 'Securite::deuxFacteurs');
+
 // ─── co_sessions → Sessions ───
 $routes->add('session/checksession', 'Sessions::chekSession');
 $routes->add('session/bloque', 'Sessions::lockScreen');

@@ -205,6 +205,11 @@
         </li>
         <li class="divider"></li>
         <li>
+          <a href="/admin/securite" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="bottom" title="Double authentification" data-bs-content="Protéger votre compte avec un code à 6 chiffres.">
+            <i class="fa fa-shield" style="font-size:24px"></i>&nbsp;Double authentification
+          </a>
+        </li>
+        <li>
           <a href="/admin/quitter" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="bottom" title="Quitter l'application" data-bs-content="Cliquer pour quitter de façon sécuritaire.">
 
 				    <i class="glyphicon glyphicon-user" style="font-size:24px; color:red"></i>&nbsp;Quitter

@@ -41,3 +41,4 @@ appfiles/uploads/pdf_tickets/*
 appfiles/uploads/tickets/*
 !.gitkeep
 *.zip
+build/

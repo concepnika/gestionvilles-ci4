@@ -127,6 +127,10 @@
           <a href="#"><img src="/assets/img/add_user.jpg" width="50" alt="User Image" /><b> Votre Profil</b></a>
         </li>
         <li>
+          <a href="/admin/securite" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="bottom" title="Double authentification" data-bs-content="Prot&eacute;ger votre compte avec un code &agrave; 6 chiffres.">
+            <i class="fa fa-shield" style="margin-top:-5px;font-size:18px;"></i>&nbsp;Double authentification</a>
+        </li>
+        <li>
           <a  style="margin-top:5px;width:40px;" href="/admin/quitter" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="bottom" title="Quitter l'application" data-bs-content="Cliquer pour quitter de fa&ccedil;on s&eacute;curitaire.">
 
             <i class="glyphicon glyphicon-user" style="color:red;margin-top:-5px;font-size:18px;">&nbsp;Quitter</i>

@@ -54,6 +54,11 @@
   </ul>
   <ul class="nav navbar-nav">
     <li>
+      <a style="color:white;float:right" href="/admin/securite" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="bottom" title="Double authentification" data-bs-content="Prot&eacute;ger votre compte avec un code &agrave; 6 chiffres.">
+        <i class="fa fa-shield" style="font-size:24px"></i>
+      </a>
+    </li>
+    <li>
       <a style="color:white;float:right" href="/admin/quitter" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="bottom" title="Quitter l'application" data-bs-content="Cliquer pour quitter de façon sécuritaire.">
 
         <i class="glyphicon glyphicon-user" style="font-size:24px; color:red"></i>

@@ -104,6 +104,8 @@ database.remote.password = '<mot de passe>'
 database.remote.database = 'rdfroutes_daoust'
 # + samsara.apiKey, samsara.baseUrl, osrm.base, sanivan.uploadDir
 #   (voir MIGRATION.md § ".env")
+# Double authentification (2FA) — requis pour chiffrer les secrets TOTP
+encryption.key = 'base64:<32 octets aléatoires en base64>'
 ```
 
 ### Checklist « nouvelle machine »
@@ -117,7 +119,8 @@ database.remote.database = 'rdfroutes_daoust'
 5. Vhost `gestionvillesci4.local` + hosts (bloc Apache ci-dessus)
 6. Schéma local : s'assurer que `camionjour` a les colonnes
    `debut1..4`, `fin1..4`, `Depotoire1..4`, `Ticket1..4`, `Tonnage1..4`
-   (ajoutées sur la machine d'origine — voir note plus bas)
+   (ajoutées sur la machine d'origine — voir note plus bas) et exécuter
+   `tools/webuser_2fa.sql` (table 2FA — voir section dédiée)
 7. Test : `php tools/mksess.php` → cookie `ci_session`, puis
    `./sweep.sh` (balayage Legacy vs CI4)
 
@@ -171,6 +174,46 @@ session **au format Legacy** (même mécanisme que Legacy, même table).
   conformes à `co_gestion/login` Legacy (vérifié en base après login
   réel). `app/Views/auth/login.php` est orphelin (ancien formulaire
   simplifié, remplacé par partials/login2).
+
+## Double authentification (2FA TOTP, 2026-12-26)
+
+Portage du mécanisme d'`activites_centre50`. Optionnelle et par usager :
+l'usager l'active lui-même depuis le menu (lien « Double
+authentification » à côté de « Quitter » → `/admin/securite`).
+
+- `app/Libraries/Totp.php` : TOTP RFC 6238 (secret Base32, code à 6
+  chiffres / 30 s, fenêtre ±1, codes de secours 8× XXXX-XXXX). Tests :
+  `vendor/bin/phpunit tests/unit/TotpTest.php` (vecteurs RFC) et
+  `php tools/test_2fa_e2e.php` (bout en bout HTTP : crée un webuser de
+  test, suit activation/login/verrou/désactivation, puis nettoie —
+  Apache + MySQL requis).
+- Table `webuser_2fa` (`tools/webuser_2fa.sql`, à exécuter sur la BD) :
+  secret chiffré (`encryption.key`), codes de secours en empreintes
+  (usage unique), anti-rejeu 150 s (`dernier_code`/`dernier_le`),
+  verrou 15 min après 5 échecs.
+- `app/Models/UserTwoFactorModel.php` : `pour/estActif/activer/
+  desactiver/remplacerCodesSecours/verifierCode/utiliserCodeSecours/
+  echec/verrouRestant` + `chiffrer/dechiffrer` (service Encryption CI4).
+- `Login::attempt` : mot de passe OK + `estActif` → état d'attente en
+  session (`ATTENTE_2FA`, 10 min) → `GET/POST /login/2fa` (vue
+  `partials/login_2fa`) → `openSession` sinon erreur flash + échec
+  comptabilisé.
+- `app/Controllers/Securite.php` + vue `admin/securite_2fa.php` : page
+  de gestion. QR `otpauth://` rendu en local par
+  `public/assets/vendor/qrcodejs/qrcode.min.js` (davidshimjs, MIT —
+  aucun appel réseau). Activation = secret provisoire en session jusqu'à
+  validation d'un 1er code ; désactivation et régénération des codes de
+  secours exigent un code valide.
+- **Déploiement** : exécuter `tools/webuser_2fa.sql` sur la BD de prod
+  et mettre `encryption.key = 'base64:…'` dans le `.env` WHC. Si la
+  table manque, le login affiche un message d'indisponibilité et log
+  `[2FA]` au lieu d'une 500.
+- ⚠️ Sans `encryption.key`, tout usager qui active la 2FA obtient une
+  erreur. Si la clé change ensuite, les secrets existants deviennent
+  indéchiffrables → réinitialiser chaque usager.
+- **Réinitialiser la 2FA d'un usager** (téléphone perdu, clé changée) :
+  `DELETE FROM webuser_2fa WHERE id_user = <id>;` — l'usager se
+  reconnecte au mot de passe puis réactive depuis `/admin/securite`.
 
 ## Routes : table Legacy complète répliquée
 

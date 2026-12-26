@@ -48,6 +48,29 @@ class WebuserAuth
     }
 
     /**
+     * Relit la ligne webuser d'un usager déjà identifié (identifiant
+     * de session), ou null si le compte n'existe plus.
+     */
+    public function find(int $idUser): ?object
+    {
+        return Database::connect()->table('webuser')
+            ->where('id_user', $idUser)
+            ->get()
+            ->getRow() ?: null;
+    }
+
+    /** Ligne webuser du compte de ce courriel, ou null. */
+    public function findByEmail(string $email): ?object
+    {
+        $email = trim($email);
+
+        return $email === '' ? null : (Database::connect()->table('webuser')
+            ->where('email', $email)
+            ->get()
+            ->getRow() ?: null);
+    }
+
+    /**
      * Ouvre une session Legacy (ligne ci_sessions + cookie) comme
      * co_gestion/login : email, nom, privilege, user_id, login_in, code.
      */
