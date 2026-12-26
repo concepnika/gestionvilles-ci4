@@ -7,5 +7,9 @@
     <RootNamespace>GestionVilleCI4</RootNamespace>
     <WebRoot />
     <RuntimeVersion>8.3</RuntimeVersion>
+    <SaveServerSettingsInUserFile>false</SaveServerSettingsInUserFile>
+    <PHPDevHostName>localhost</PHPDevHostName>
+    <PHPDevAutoPort>true</PHPDevAutoPort>
+    <PHPDevRouting />
   </PropertyGroup>
 </Project>
