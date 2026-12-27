@@ -1,58 +1,59 @@
 <?php
 // Fix des permissions après extraction d'un ZIP sur WHC (cPanel pose
-// les fichiers en 666 → Apache/suexec les refuse → 500).
+// les fichiers/dossiers en 666 → Apache refuse les scripts → 500, et
+// un dossier sans +x rend tout include impossible).
 //
-// Usage : copier ce fichier dans public/ sur le serveur, le passer en
-// 644, ouvrir https://<hote>/fixperms.php une fois, puis LE SUPPRIMER.
-// Il corrige tout sous la racine du projet (parent de public/) :
-// fichiers → 644, dossiers → 755.
-// Les dossiers de données (appfiles/upload*, userfiles, writable/*)
-// sont SAUTÉS : ils existaient déjà avec les bonnes permissions et
-// contiennent des Go — les parcourir ferait expirer le script.
+// Usage : copier ce fichier dans public/ sur le serveur (un upload
+// File Manager le crée en 644), ouvrir https://<hote>/fixperms.php
+// une fois, puis LE SUPPRIMER. Corrige tout sous la racine du projet
+// (parent de public/) : fichiers → 644, dossiers → 755.
+//
+// Ne parcourt PAS récursivement d'entrée : il corrige un dossier AVANT
+// de le lister (BFS) — nécessaire quand des dossiers ont perdu +x.
 
 set_time_limit(0);
-$root = dirname(__DIR__);
+$root = realpath(dirname(__DIR__));
 header('Content-Type: text/plain; charset=utf-8');
+echo "Racine : {$root}\n\n";
 
-// Préfixes relatifs exclus du parcours (données, pas le code livré).
-$exclus = ['appfiles/upload', 'appfiles/uploads', 'appfiles/userfiles',
-           'writable/cache', 'writable/logs', 'writable/session',
-           'writable/uploads', 'vendor', '.git'];
+// Chemin rapide : find/chmod via le shell si dispo.
+$shellOk = function_exists('shell_exec')
+    && trim((string) @shell_exec('echo ok')) === 'ok';
+if ($shellOk) {
+    $r = escapeshellarg($root);
+    echo shell_exec("find {$r} -type f -exec chmod 644 {} + 2>&1; "
+        . "find {$r} -type d -exec chmod 755 {} + 2>&1; "
+        . "echo FIND_OK\n");
+    echo "Termine via shell — SUPPRIMEZ ce fichier maintenant.\n";
+    exit(0);
+}
 
+// Repli : BFS — corriger le dossier AVANT de globber son contenu.
+$skip  = ['appfiles/upload', 'appfiles/uploads', 'appfiles/userfiles'];
 $dirs = $files = 0;
 $errors = [];
+$queue = [$root];
 
-$it = new RecursiveIteratorIterator(
-    new RecursiveCallbackFilterIterator(
-        new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-        static function ($cur) use ($root, $exclus): bool {
-            if (! $cur->isDir()) {
-                return true;
-            }
-            $rel = str_replace('\\', '/', substr($cur->getPathname(), strlen($root) + 1));
-            foreach ($exclus as $ex) {
-                if ($rel === $ex || str_starts_with($rel, $ex . '/')) {
-                    return false;
-                }
-            }
-            return true;
-        }
-    ),
-    RecursiveIteratorIterator::SELF_FIRST
-);
-foreach ($it as $p) {
-    $path = $p->getPathname();
-    if ($p->isDir()) {
-        if (chmod($path, 0755)) {
-            $dirs++;
-        } else {
-            $errors[] = $path;
-        }
+while ($queue !== []) {
+    $dir = array_shift($queue);
+    if (@chmod($dir, 0755)) {
+        $dirs++;
     } else {
-        if (chmod($path, 0644)) {
+        $errors[] = "dir {$dir}";
+    }
+    $rel = str_replace('\\', '/', substr($dir, strlen($root) + 1));
+    foreach ($skip as $ex) {
+        if ($rel === $ex) {
+            continue 2;   // ne pas descendre dans les Go de données
+        }
+    }
+    foreach ((array) @glob($dir . '/*') as $p) {
+        if (is_dir($p)) {
+            $queue[] = $p;
+        } elseif (@chmod($p, 0644)) {
             $files++;
         } else {
-            $errors[] = $path;
+            $errors[] = "file {$p}";
         }
     }
 }
