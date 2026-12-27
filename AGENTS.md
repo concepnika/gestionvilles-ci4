@@ -521,7 +521,32 @@ le but est de prouver que CI4 est complet avant le retrait de Legacy.
 
 ### Déploiement prod Legacy par ZIP (2026-12-26)
 
-⚠️ **Permissions après extraction** : les fichiers extraits d'un ZIP via le
+**Checklist déploiement WHC (chaud apprise 2026-12-27)** :
+
+1. `php tools/mkdeploy.php --full` (ou `--since <commit>`) → zip à la racine
+2. Upload + extraction dans cPanel File Manager à la racine du projet
+3. **Réajouter le handler PHP** dans `public/.htaccess` (MultiPHP l'y
+   écrivait — le zip l'écrase ; sans lui TOUS les `.php` → 500,
+   statiques OK) : `<IfModule mime_module> AddHandler
+   application/x-httpd-ea-php82 .php </IfModule>` ou réassigner la
+   version via MultiPHP Manager
+4. **Corriger les permissions** : `tools/fixperms_whc.php` → upload
+   dans `public/` → `https://<hote>/fixperms_whc.php` → supprimer.
+   Ne PAS se fier au chmod de File Manager (n'a pas pris ici).
+5. Tester : `curl -sI https://<hote>/` → 200/302 (pas 500)
+
+⚠️ **Extraction ZIP (dev.robert-daoust.ca)** : les fichiers arrivent en
+**666** → Apache refuse les scripts exécutés (500, statiques OK). Pièges
+vécus 2026-12-27 : le chmod du File Manager ne tient pas toujours ;
+`fileperms()` après `chmod()` lit le cache stat → `clearstatcache()` ;
+**seul `public/index.php` doit être en 644 pour débloquer le site**
+(tout le reste est *inclus*, pas exécuté). Outil :
+`tools/fixperms_whc.php` → upload dans `public/` (né 644), appeler
+`/fixperms.php` une fois (BFS qui chmod chaque dossier AVANT de le
+lister + `find/chmod` si shell dispo), supprimer. MultiPHP écrit le
+`AddHandler ea-php82` dans `public/.htaccess` → le zip l'écrase → tous
+les `.php` 500 : le remettre (MultiPHP Manager ou le bloc à la main).
+L'autre cas historique (docroot Legacy, PHP 7.4) :
 gestionnaire de fichiers cPanel arrivent en `666` (docroot Legacy :
 `/home/sanivan/public_html`, PHP 7.4.34). Un script PHP racine en `666`
 n'est pas servi : le serveur le traite comme absent et renvoie la page
