@@ -39,6 +39,9 @@ $routes->add('admin/optionssys/post', 'Gestion::setOptionSys');
 // ─── Double authentification (2FA TOTP) des usagers bureau ───
 $routes->get('login/2fa', 'Login::twoFactor');
 $routes->post('login/2fa', 'Login::twoFactor');
+$routes->get('login/code', 'Login::code');
+$routes->post('login/code', 'Login::code');
+$routes->post('login/code/renvoyer', 'Login::renvoyerCode');
 $routes->get('admin/securite', 'Securite::deuxFacteurs');
 $routes->post('admin/securite', 'Securite::deuxFacteurs');
 

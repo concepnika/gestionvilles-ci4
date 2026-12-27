@@ -114,7 +114,7 @@ class Securite extends BaseController
             }
             if ($action === 'desactiver') {
                 $model->desactiver($idUser);
-                session()->setFlashdata(self::FLASH_SUCCES, 'Double authentification désactivée.');
+                session()->setFlashdata(self::FLASH_SUCCES, 'Application retirée — les codes de connexion seront de nouveau envoyés par courriel.');
             } elseif ($action === 'codes') {
                 $codes = $model->remplacerCodesSecours($idUser);
                 session()->setFlashdata(self::FLASH_SUCCES, 'Nouveaux codes de secours générés.');
@@ -146,7 +146,7 @@ class Securite extends BaseController
         $codes = Totp::genererCodesSecours();
         $model->activer($idUser, $model->chiffrer($secret), $codes, $code);
         session()->remove(self::SECRET_EN_COURS);
-        session()->setFlashdata(self::FLASH_SUCCES, 'Double authentification activée.');
+        session()->setFlashdata(self::FLASH_SUCCES, 'Application enregistrée — vos codes de connexion viendront maintenant de l\'application.');
         session()->setFlashdata(self::FLASH_CODES, $codes);
     }
 

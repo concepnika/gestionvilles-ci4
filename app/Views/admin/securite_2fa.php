@@ -63,6 +63,12 @@
     <?php endif; ?>
 
     <?php if (! $actif && $secret !== ''): ?>
+      <div class="alert alert-info" role="alert">
+        Votre compte demande déjà un <strong>code envoyé par courriel</strong> à chaque connexion.
+        Enregistrez une application d'authentification pour recevoir le code sur votre téléphone à la place —
+        plus rapide et fonctionne même sans accès à votre boîte courriel.
+      </div>
+
       <section class="card mb-3">
         <div class="card-body">
           <h2 class="h5 card-title">1. Enregistrer l'application</h2>
@@ -88,7 +94,7 @@
             <div class="d-flex flex-wrap align-items-center gap-2">
               <input type="text" class="form-control code-saisie" style="max-width: 220px" name="code" id="code"
                      inputmode="numeric" autocomplete="one-time-code" placeholder="123 456" required autofocus>
-              <button type="submit" class="btn btn-primary">Activer la double authentification</button>
+              <button type="submit" class="btn btn-primary">Utiliser l'application pour les codes</button>
             </div>
           </form>
         </div>
@@ -110,9 +116,9 @@
 
           <form action="<?= esc(gv_url() . 'admin/securite') ?>" method="post" autocomplete="off"
                 class="d-flex flex-wrap align-items-center gap-2 border-top pt-3 mt-3"
-                onsubmit="return confirm('Désactiver la double authentification rend votre compte moins protégé. Continuer ?');">
+                onsubmit="return confirm('Revenir aux codes envoyés par courriel ? Votre application ne servira plus. Continuer ?');">
             <input type="hidden" name="action" value="desactiver">
-            <label class="flex-grow-1" for="code-desactiver">Désactiver la double authentification</label>
+            <label class="flex-grow-1" for="code-desactiver">Revenir aux codes par courriel</label>
             <input type="text" class="form-control code-saisie" style="max-width: 200px" name="code" id="code-desactiver"
                    inputmode="numeric" autocomplete="off" placeholder="Code actuel" required>
             <button type="submit" class="btn btn-outline-danger">Désactiver</button>

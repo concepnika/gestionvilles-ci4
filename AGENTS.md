@@ -177,11 +177,20 @@ session **au format Legacy** (même mécanisme que Legacy, même table).
   réel). `app/Views/auth/login.php` est orphelin (ancien formulaire
   simplifié, remplacé par partials/login2).
 
-## Double authentification (2FA TOTP, 2026-12-26)
+## Double authentification (2FA, 2026-12-26 — automatique)
 
-Portage du mécanisme d'`activites_centre50`. Optionnelle et par usager :
-l'usager l'active lui-même depuis le menu (lien « Double
-authentification » à côté de « Quitter » → `/admin/securite`).
+Portage du mécanisme d'`activites_centre50`. **Obligatoire pour tous les
+comptes** : après le mot de passe, un second facteur est toujours exigé.
+
+- Compte **avec** appli d'authentification inscrite (ligne
+  `webuser_2fa`) → code TOTP à `/login/2fa`.
+- Compte **sans** appli → code à 6 chiffres **envoyé par courriel**
+  (`webuser.email`) à `/login/code` — vue `partials/login_code`.
+- Menu « Double authentification » → `/admin/securite` : sert à
+  **remplacer le courriel par l'appli** (QR `otpauth://`, codes de
+  secours) ou à revenir au courriel — comme `/securite` de centre50.
+
+Détails techniques :
 
 - `app/Libraries/Totp.php` : TOTP RFC 6238 (secret Base32, code à 6
   chiffres / 30 s, fenêtre ±1, codes de secours 8× XXXX-XXXX). Tests :
@@ -200,6 +209,13 @@ authentification » à côté de « Quitter » → `/admin/securite`).
   **session CI4 native** (`ATTENTE_2FA`, 5 min) → `GET/POST /login/2fa`
   (vue `partials/login_2fa`) → `openSession` sinon erreur flash + échec
   comptabilisé.
+- Sans TOTP → `demarrerCodeCourriel` : code 6 chiffres (`random_int`),
+  `password_hash` en session (`ATTENTE_CODE`, 10 min, 5 tentatives),
+  envoi `Services::email()` depuis `nepasrepondre@robert-daoust.ca` →
+  `GET/POST /login/code` + `POST /login/code/renvoyer` (1/min). En
+  `development` le code est consigné `[2FA-DEV]` dans le log (pas de
+  serveur mail sous WAMP) ; en `production` un échec d'envoi bloque la
+  connexion avec un message explicite.
 - **Session native CI4 pour l'état 2FA** : `attente_2fa`,
   `secret_2fa_en_cours` et les flash passent par `session()` (cookie
   `ci4_session` — renommé dans `Config/Session.php` car le nom par
@@ -215,15 +231,17 @@ authentification » à côté de « Quitter » → `/admin/securite`).
   validation d'un 1er code ; désactivation et régénération des codes de
   secours exigent un code valide.
 - **Déploiement** : exécuter `tools/webuser_2fa.sql` sur la BD de prod
-  et mettre `encryption.key = 'base64:…'` dans le `.env` WHC. Si la
-  table manque, le login affiche un message d'indisponibilité et log
-  `[2FA]` au lieu d'une 500.
+  et mettre `encryption.key = 'base64:…'` dans le `.env` WHC. ⚠️ Le
+  courriel doit fonctionner en prod (protocol `mail`, WHC OK) — sinon
+  personne ne peut se connecter. Si la table manque, le TOTP est
+  ignoré et **le repli est le code courriel** (log `[2FA]`), pas une
+  500 ni une connexion sans 2FA.
 - ⚠️ Sans `encryption.key`, tout usager qui active la 2FA obtient une
   erreur. Si la clé change ensuite, les secrets existants deviennent
   indéchiffrables → réinitialiser chaque usager.
 - **Réinitialiser la 2FA d'un usager** (téléphone perdu, clé changée) :
-  `DELETE FROM webuser_2fa WHERE id_user = <id>;` — l'usager se
-  reconnecte au mot de passe puis réactive depuis `/admin/securite`.
+  `DELETE FROM webuser_2fa WHERE id_user = <id>;` — l'usager reçoit
+  ses codes par courriel en attendant de réinscrire l'appli.
 
 ## Routes : table Legacy complète répliquée
 

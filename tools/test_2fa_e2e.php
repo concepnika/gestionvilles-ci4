@@ -100,14 +100,61 @@ function attendreFenetre(): void
     sleep($attente);
 }
 
-// ─── 1. Login sans 2FA → session directe ───
+/** Dernier code courriel consigné dans le log dev ([2FA-DEV] … : 123456). */
+function codeCourriel(): string
+{
+    $logs  = glob(dirname(__DIR__) . '/writable/logs/log-*.log') ?: [];
+    usort($logs, static fn (string $a, string $b) => filemtime($a) <=> filemtime($b));
+    $dernier = end($logs);
+    if ($dernier === false) {
+        return '';
+    }
+    preg_match_all('/\[2FA-DEV\] code de connexion pour \S+ : (\d{6})/', file_get_contents($dernier), $m);
+    return end($m[1]) ?: '';
+}
+
+/** Saisit le code courriel de l'étape /login/code. Retourne [code, Location, corps]. */
+function saisirCodeCourriel(string $jar, string $code): array
+{
+    return http('POST', '/login/code', ['code' => $code], $jar);
+}
+
+// ─── 1. Login sans TOTP → code courriel → session ───
 [$c, $loc] = http('POST', '/admin/tableau_de_bord', [
     'email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0',
 ], $jar);
-ok(isRedir($c) && str_contains($loc, '/admin'), 'login sans 2FA → redirect /admin (got ' . $c . ' → ' . $loc . ')');
+ok(isRedir($c) && str_contains($loc, '/login/code'), 'login sans TOTP → redirect /login/code (got ' . $c . ' → ' . $loc . ')');
+
+// La session n'est PAS encore ouverte : /admin doit refuser l'accès.
+[$c, $loc] = http('GET', '/admin', null, $jar);
+ok(isRedir($c) && str_contains($loc, '/login'), 'session non ouverte avant le code courriel (got ' . $c . ' → ' . $loc . ')');
+
+// Page de saisie : courriel masqué affiché.
+[$c, , $body] = http('GET', '/login/code', null, $jar);
+ok($c === 200 && str_contains($body, '••••@'), 'page /login/code affiche le courriel masqué');
+
+// Mauvais code courriel.
+http('POST', '/login/code', ['code' => '000000'], $jar);
+[, , $body] = http('GET', '/login/code', null, $jar);
+ok(str_contains($body, 'Code incorrect'), 'mauvais code courriel rejeté');
+
+// Renvoi immédiat → refus (1/min).
+http('POST', '/login/code/renvoyer', [], $jar);
+[, , $body] = http('GET', '/login/code', null, $jar);
+ok(str_contains($body, 'patienter une minute'), 'renvoi de code bridé à 1/minute');
+
+// Bon code courriel → session ouverte.
+$codeMail = codeCourriel();
+ok($codeMail !== '', 'code courriel lu dans le log dev (' . ($codeMail ?: 'absent') . ')');
+[$c, $loc] = saisirCodeCourriel($jar, $codeMail);
+ok(isRedir($c) && str_contains($loc, '/admin'), 'code courriel accepté → /admin (got ' . $c . ' → ' . $loc . ')');
+[$c] = http('GET', '/admin', null, $jar);
+ok($c === 200, 'session ouverte après le code courriel (got ' . $c . ')');
 
 // ─── 1b. Cookie périmé/valide-mais-sans-ligne : l'id est RÉUTILISÉ
-// (sinon le vieux cookie du navigateur gagne et la session n'est pas vue) ───
+// (sinon le vieux cookie du navigateur gagne et la session n'est pas vue).
+// L'attente du code courriel vit dans ci4_session — il faut relayer
+// les DEUX cookies à l'étape du code, comme le ferait un navigateur. ───
 $stale = 'stale0000000000000000000000000aa';
 $c = curl_init(BASE . 'admin/tableau_de_bord');
 curl_setopt_array($c, [
@@ -124,6 +171,23 @@ curl_close($c);
 preg_match_all('/^Set-Cookie: ci_session=([0-9a-z]+)/mi', $head, $scm);
 $ids = array_unique($scm[1] ?? []);
 ok(count($ids) === 1 && $ids[0] === $stale, 'cookie périmé → id réutilisé (got ' . implode(',', $ids ?: ['aucun']) . ')');
+preg_match('/^Set-Cookie: ci4_session=([0-9a-z]+)/mi', $head, $sc4);
+$ci4 = $sc4[1] ?? '';
+ok($ci4 !== '', 'cookie ci4_session posé pour l\'attente du code');
+// Étape du code : les deux cookies ensemble → session ouverte.
+$c = curl_init(BASE . 'login/code');
+curl_setopt_array($c, [
+    CURLOPT_POST           => true,
+    CURLOPT_POSTFIELDS     => http_build_query(['code' => codeCourriel()]),
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HEADER         => true,
+    CURLOPT_FOLLOWLOCATION => false,
+    CURLOPT_COOKIE         => 'ci_session=' . $stale . '; ci4_session=' . $ci4,
+]);
+$raw = curl_exec($c);
+$loc = (preg_match('/^Location:\s*(.+)$/mi', substr($raw, 0, curl_getinfo($c, CURLINFO_HEADER_SIZE)), $m)) ? trim($m[1]) : '';
+ok(str_contains($loc, '/admin'), 'code courriel avec cookie réutilisé → /admin (got ' . $loc . ')');
+curl_close($c);
 $c = curl_init(BASE . 'admin');
 curl_setopt_array($c, [
     CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true,
@@ -152,7 +216,7 @@ ok(str_contains($body, 'Code incorrect'), 'mauvais code rejeté à l\'activation
 $code = Totp::code($secret);
 http('POST', '/admin/securite', ['action' => 'activer', 'code' => $code], $jar);
 [, , $body] = http('GET', '/admin/securite', null, $jar);
-ok(str_contains($body, 'Double authentification activée'), 'activation confirmée');
+ok(str_contains($body, 'Application enregistrée'), 'activation confirmée');
 $secours = codesSecoursAffiches($body);
 ok(count($secours) === 8, '8 codes de secours affichés (got ' . count($secours) . ')');
 
@@ -211,7 +275,7 @@ ok(isRedir($c) && str_contains($loc, '/admin'), 'reconnexion avec un autre code 
 // « dernier code » du login → anti-rejeu le refuserait dans la fenêtre).
 http('POST', '/admin/securite', ['action' => 'desactiver', 'code' => $secours[2]], $jar);
 [, , $body] = http('GET', '/admin/securite', null, $jar);
-ok(str_contains($body, 'Double authentification désactivée'), 'désactivation confirmée');
+ok(str_contains($body, 'Application retirée'), 'désactivation confirmée');
 $r = $db->query('SELECT COUNT(*) n FROM webuser_2fa WHERE id_user = ' . TEST_ID);
 ok((int) $r->fetch_assoc()['n'] === 0, 'ligne webuser_2fa supprimée');
 
@@ -220,7 +284,7 @@ ok((int) $r->fetch_assoc()['n'] === 0, 'ligne webuser_2fa supprimée');
 $secret2 = secretEnCours($jar);
 http('POST', '/admin/securite', ['action' => 'activer', 'code' => Totp::code($secret2)], $jar);
 [, , $body] = http('GET', '/admin/securite', null, $jar);
-ok(str_contains($body, 'Double authentification activée'), 'réactivation pour le test de verrou');
+ok(str_contains($body, 'Application enregistrée'), 'réactivation pour le test de verrou');
 
 http('GET', '/admin/quitter', null, $jar);
 http('POST', '/admin/tableau_de_bord', ['email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0'], $jar);
@@ -233,13 +297,15 @@ ok(str_contains($body, 'tentatives'), 'verrou 15 min après 5 échecs');
 $r = $db->query('SELECT verrou_jusqu FROM webuser_2fa WHERE id_user = ' . TEST_ID);
 ok(strtotime($r->fetch_assoc()['verrou_jusqu']) > time(), 'verrou_jusqu enregistré en base');
 
-// ─── 9. Table absente → connexion sans 2FA (déploiement incomplet) ───
+// ─── 9. Table absente → repli sur le code courriel (déploiement incomplet) ───
 $db->query('DROP TABLE webuser_2fa');
 http('GET', '/admin/quitter', null, $jar);
 [$c, $loc] = http('POST', '/admin/tableau_de_bord', [
     'email' => TEST_MAIL, 'password' => TEST_PASS, 'from' => '0',
 ], $jar);
-ok(isRedir($c) && str_contains($loc, '/admin'), 'table absente → login normal (got ' . $c . ' → ' . $loc . ')');
+ok(isRedir($c) && str_contains($loc, '/login/code'), 'table absente → repli code courriel (got ' . $c . ' → ' . $loc . ')');
+[$c, $loc] = saisirCodeCourriel($jar, codeCourriel());
+ok(isRedir($c) && str_contains($loc, '/admin'), 'table absente → session ouverte via le code (got ' . $c . ' → ' . $loc . ')');
 // La page de gestion affiche un message explicite au lieu d'une 500.
 [$c, , $body] = http('GET', '/admin/securite', null, $jar);
 ok($c === 200 && str_contains($body, 'non configurée'), 'page /admin/securite sans la table → message explicite');
