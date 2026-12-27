@@ -275,8 +275,12 @@ class Login extends BaseController
     /** Envoie le code par courriel (expéditeur comme les autres envois de l'app). */
     private function envoyerCodeCourriel(string $courriel, string $code): bool
     {
-        $email = \Config\Services::email();
-        $email->setFrom('nepasrepondre@robert-daoust.ca', 'Robert Daoust');
+        $email  = \Config\Services::email();
+        $config = config('Email');
+        $email->setFrom(
+            $config->fromEmail !== '' ? $config->fromEmail : 'nepasrepondre@robert-daoust.ca',
+            $config->fromName !== '' ? $config->fromName : 'Robert Daoust'
+        );
         $email->setTo($courriel);
         $email->setSubject('Votre code de connexion — Gestion des villes');
         $email->setMessage(

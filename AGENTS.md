@@ -103,6 +103,9 @@ database.remote.username = '<usager>'
 database.remote.password = '<mot de passe>'
 database.remote.database = 'rdfroutes_daoust'
 # + samsara.apiKey, samsara.baseUrl, osrm.base, sanivan.uploadDir
+# + email.* (optionnel, local seulement : bloc SMTP Mailtrap pour que
+#   les codes de connexion 2FA partent vraiment — voir le .env local ;
+#   WHC garde protocol 'mail', sans ce bloc)
 #   (voir MIGRATION.md § ".env")
 # Double authentification (2FA) — requis pour chiffrer les secrets TOTP
 encryption.key = 'base64:<32 octets aléatoires en base64>'
