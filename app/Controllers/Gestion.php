@@ -4224,10 +4224,41 @@ class Gestion extends BaseController
     {    
             $this->load->model("login_model", "login");
             $valPass = urldecode($this->input->post_get('passnew', TRUE));
+            $valEmail = urldecode((string) $this->input->post_get('email', TRUE));
+
+            // Contrôle d'accès : session ouverte avec ce courriel
+            // (changement normal / forcechange à la connexion) OU lien
+            // de réinitialisation encore valide (timetoreset < 15 min,
+            // même fenêtre qu'excRestPassw). Legacy ne vérifiait rien.
+            $sessionEmail = (string) ($this->session->userdata('email') ?? '');
+            $autorise = $sessionEmail !== '' && strcasecmp($sessionEmail, $valEmail) === 0;
+            if (! $autorise) {
+                $row = $this->db->query(
+                    'SELECT timetoreset FROM webuser WHERE email = ' . $this->db->escape($valEmail)
+                )->getRow(0);
+                $ts = $row !== null ? strtotime((string) $row->timetoreset) : false;
+                $autorise = $ts !== false && (time() - $ts) <= 900;
+            }
+            if (! $autorise) {
+                return $this->response->setStatusCode(403)->setBody(
+                    'Lien de r&eacute;initialisation expir&eacute; ou session invalide. Recommencez la proc&eacute;dure.'
+                );
+            }
+
+            // Politique de mot de passe (côté serveur — le contrôle JS
+            // se contourne) : refus explicite, le formulaire est
+            // réaffiché avec le message.
+            if (! \App\Libraries\WebuserAuth::mdpRespectePolitique($valPass)) {
+                return $this->response->setBody(view('partials/chgpassw', [
+                    'email'  => $valEmail,
+                    'from'   => 0,
+                    'erreur' => 'Le mot de passe doit faire au moins 10 caractères et contenir un chiffre et un caractère spécial.',
+                ]));
+            }
             $pwd_peppered = hash_hmac("sha256", $valPass, $this->login->keysha);
             $pwd_hashed = password_hash($pwd_peppered, PASSWORD_DEFAULT);
             $valPass = 'pass='.$this->db->escape($pwd_hashed);
-            $email = $this->db->escape(urldecode($this->input->post_get('email', TRUE)));
+            $email = $this->db->escape($valEmail);
             $strSQL = "UPDATE webuser
                       SET
                         forcechange=0,
@@ -4244,17 +4275,8 @@ class Gestion extends BaseController
     public function ValidStrongPassW()
     {    
             $password = urldecode($this->input->post_get('password', TRUE));
-            // Validate password strength
-            $uppercase = preg_match('@[A-Z]@', $password);
-            $lowercase = preg_match('@[a-z]@', $password);
-            $number = preg_match('@[0-9]@', $password);
-            $specialChars = preg_match('@[^\w]@', $password);
-    
-            if (! $uppercase || ! $lowercase || ! $number || ! $specialChars || strlen($password) < 8) {
-                echo 0;
-            } else {
-                echo 1;
-            }
+            // Politique : ≥10 caractères, ≥1 chiffre, ≥1 caractère spécial.
+            echo \App\Libraries\WebuserAuth::mdpRespectePolitique($password) ? 1 : 0;
     }
 
 

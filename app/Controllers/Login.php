@@ -69,6 +69,13 @@ class Login extends BaseController
             );
         }
 
+        // Politique de mot de passe : un mot de passe trop faible force
+        // le changement après l'ouverture de session (le mécanisme
+        // forcechange existant prend le relais dans openSession).
+        if (! WebuserAuth::mdpRespectePolitique($password)) {
+            $auth->forcerChangementMdp($user);
+        }
+
         // Compte protégé par la double authentification : la session
         // n'est ouverte qu'après validation du code (étape 2).
         try {

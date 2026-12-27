@@ -733,6 +733,18 @@ cellulaire / tablette Android :
   et remet les cases inutilisées à 0.
 - `Gestion::login` : `isset(FALSE)` → `!empty($result)` (voir section
   « Chaîne de port »).
+- **Politique de mot de passe** (2026-12-27) : à chaque connexion,
+  `Login::attempt` vérifie le mot de passe via
+  `WebuserAuth::mdpRespectePolitique` (≥10 caractères, ≥1 chiffre,
+  ≥1 caractère non alphanumérique). Non conforme → `forcechange=1`
+  (`forcerChangementMdp`, met aussi à jour l'objet en mémoire) → le
+  mécanisme existant redirige vers `login/change` après la 2FA.
+  `Gestion::ValidStrongPassW` applique la même règle (remplace
+  l'ancienne : maj+min+chiffre+spécial ≥8). `PostresetPassW` valide
+  la règle côté serveur et refuse l'écriture sinon, et exige
+  désormais une **session ouverte sur ce courriel** OU un
+  `timetoreset` < 15 min (lien `excRestPassw`) — Legacy n'exigeait
+  rien, n'importe qui pouvait écraser un mot de passe par courriel.
 - **Modals** : `margin/max-width` sur `.modal-dialog`, `.modal-body`
   scrollable, carte `#polylineMapCedule` à 60 vh, tables larges en
   `overflow-x:auto`, bouton × de `modalRequete` réparé

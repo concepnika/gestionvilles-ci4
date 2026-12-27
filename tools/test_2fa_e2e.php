@@ -6,7 +6,7 @@
 
 const BASE      = 'http://gestionvillesci4.local/';
 const TEST_MAIL = 'test2fa@example.invalid';
-const TEST_PASS = 'Test1234!';
+const TEST_PASS = 'Test1234!ab'; // conforme : ≥10 car., chiffre + spécial
 const PEPPER    = 'nikajhdgsjgdsdssd';
 const TEST_ID   = 999;
 
@@ -312,6 +312,47 @@ ok($c === 200 && str_contains($body, 'non configurée'), 'page /admin/securite s
 $sql = file_get_contents(__DIR__ . '/webuser_2fa.sql');
 $db->multi_query($sql);
 do { $db->store_result(); } while ($db->more_results() && $db->next_result());
+
+// ─── 10. Politique de mot de passe : mdp faible → changement forcé ───
+// On pose volontairement un mot de passe FAIBLE : la connexion pose
+// forcechange=1 et la session aboutit sur /login/change, pas /admin.
+$faible     = 'abc123';
+$hashFaible = password_hash(hash_hmac('sha256', $faible, PEPPER), PASSWORD_DEFAULT);
+$db->query('UPDATE webuser SET pass = \'' . $db->real_escape_string($hashFaible) . '\', forcechange = 0 WHERE id_user = ' . TEST_ID);
+
+http('GET', '/admin/quitter', null, $jar);
+[$c, $loc] = http('POST', '/admin/tableau_de_bord', [
+    'email' => TEST_MAIL, 'password' => $faible, 'from' => '0',
+], $jar);
+ok(isRedir($c) && str_contains($loc, '/login/code'), 'mdp faible → étape code courriel quand même (got ' . $c . ' → ' . $loc . ')');
+[$c, $loc] = saisirCodeCourriel($jar, codeCourriel());
+ok(isRedir($c) && str_contains($loc, '/login/change'), 'mdp faible → changement forcé après le code (got ' . $c . ' → ' . $loc . ')');
+$r = $db->query('SELECT forcechange FROM webuser WHERE id_user = ' . TEST_ID);
+ok((string) $r->fetch_assoc()['forcechange'] === '1', 'forcechange = 1 écrit en base');
+
+// Règle côté endpoint AJAX de validation.
+[, , $body] = http('GET', '/login/validstrong?password=' . rawurlencode('Test1234!'), null, $jar);
+ok($body === '0', 'validstrong : 9 caractères refusés (got ' . var_export(trim($body), true) . ')');
+[, , $body] = http('GET', '/login/validstrong?password=' . rawurlencode('Test1234!ab'), null, $jar);
+ok($body === '1', 'validstrong : ≥10 car. + chiffre + spécial accepté');
+[, , $body] = http('GET', '/login/validstrong?password=' . rawurlencode('abcdefghijk'), null, $jar);
+ok($body === '0', 'validstrong : sans chiffre ni spécial refusé');
+
+// postchange anonyme (ni session ni timetoreset valide) → 403.
+[$c] = http('GET', '/login/postchange?email=' . rawurlencode(TEST_MAIL) . '&passnew=' . rawurlencode(TEST_PASS), null, null);
+ok($c === 403, 'postchange sans session ni lien valide → 403 (got ' . $c . ')');
+
+// postchange avec un nouveau mdp faible → refus explicite, form réaffiché.
+[, , $body] = http('GET', '/login/postchange?email=' . rawurlencode(TEST_MAIL)
+    . '&passnew=' . rawurlencode('Test1234!') . '&passchange=' . rawurlencode($faible), null, $jar);
+ok(str_contains($body, '10 caractères'), 'postchange : nouveau mdp faible refusé avec message');
+
+// postchange conforme en session → accepté, forcechange remis à 0.
+[$c, , $body] = http('GET', '/login/postchange?email=' . rawurlencode(TEST_MAIL)
+    . '&passnew=' . rawurlencode(TEST_PASS) . '&passchange=' . rawurlencode($faible), null, $jar);
+ok($c === 200 && ! str_contains($body, '10 caractères'), 'postchange : mdp conforme accepté (got ' . $c . ')');
+$r = $db->query('SELECT forcechange FROM webuser WHERE id_user = ' . TEST_ID);
+ok((string) $r->fetch_assoc()['forcechange'] === '0', 'forcechange remis à 0 après le changement');
 
 // ─── Nettoyage ───
 $db->query('DELETE FROM webuser_2fa WHERE id_user = ' . TEST_ID);

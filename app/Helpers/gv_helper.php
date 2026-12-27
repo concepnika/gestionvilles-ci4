@@ -82,6 +82,9 @@ if (! function_exists('gv_lang')) {
             'login_connect' => 'Connexion',
             'login_forget' => 'Mot de passe oublié?',
             'inscription_adresse_courriel' => 'Adresse courriel',
+            // Politique de mot de passe (règle affichée sous le champ
+            // « nouveau mot de passe » du formulaire de changement).
+            'changepass_infovalidpass' => 'Au moins 10 caractères, dont un chiffre et un caractère spécial.',
         ];
         return $map[$key] ?? '';
     }

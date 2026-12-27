@@ -96,4 +96,30 @@ class WebuserAuth
 
         return (int) $raw === 1;
     }
+
+    /**
+     * Politique de mot de passe : au moins 10 caractères, dont un
+     * chiffre et un caractère spécial (non alphanumérique).
+     */
+    public static function mdpRespectePolitique(string $password): bool
+    {
+        return mb_strlen($password, 'UTF-8') >= 10
+            && preg_match('/[0-9]/', $password) === 1
+            && preg_match('/[^A-Za-z0-9]/', $password) === 1;
+    }
+
+    /**
+     * Marque le compte « forcechange » : la prochaine ouverture de
+     * session redirigera vers la page de changement de mot de passe
+     * (même mécanisme que Legacy).
+     */
+    public function forcerChangementMdp(object $user): void
+    {
+        Database::connect()->table('webuser')
+            ->where('id_user', (int) $user->id_user)
+            ->update(['forcechange' => 1]);
+        // L'objet en mémoire doit refléter la ligne : openSession lit
+        // mustChangePassword($user) juste après.
+        $user->forcechange = 1;
+    }
 }

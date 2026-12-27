@@ -96,6 +96,9 @@
     <!-- /.login-logo -->
     <div class="login-box-body">
       <p class="login-box-msg"><?php echo gv_lang('changepass_reinitialise');?></p>
+      <?php if (! empty($erreur)): ?>
+        <p style="color:red; text-align:center;"><?= esc($erreur) ?></p>
+      <?php endif; ?>
 
       <form  method="post">
         <div class="form-group  has-feedback"></div>
