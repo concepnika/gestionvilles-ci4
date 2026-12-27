@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Libraries\CompatSession;
 use App\Libraries\VilleService;
+use App\Libraries\WebuserAuth;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
@@ -155,15 +156,22 @@ class Ville extends BaseController
      */
     public function login()
     {
-        $email = $this->request->getPostGet('email');
+        $email    = $this->request->getPostGet('email');
+        $password = (string) $this->request->getPostGet('password');
 
         if ($email !== null && $email !== false) {
-            $result = $this->svc->validePass(
-                (string) $email,
-                (string) $this->request->getPostGet('password')
-            );
+            $result = $this->svc->validePass((string) $email, $password);
 
             if ($result !== null) {
+                // Politique de mot de passe : non conforme →
+                // forcechange → /villes/login/change (même mécanisme
+                // que le drapeau posé par l'admin).
+                if (! WebuserAuth::mdpRespectePolitique($password)) {
+                    $this->db->table('villesrecipiendaire')
+                        ->where('id', (int) $result->id)
+                        ->update(['forcechange' => 1]);
+                    $result->forcechange = 1;
+                }
                 $forcechange = is_string($result->forcechange)
                     ? (int) ord($result->forcechange) : (int) $result->forcechange;
                 if ($forcechange === 1) {
@@ -237,13 +245,47 @@ class Ville extends BaseController
         $email    = urldecode((string) $this->request->getPostGet('email'));
         $password = urldecode((string) $this->request->getPostGet('passnew'));
         $key      = $this->db->escape(self::KEYSHA);
-        $email    = 'AES_ENCRYPT(' . $this->db->escape($email) . ', UNHEX(SHA2(' . $key . ',512)))';
+        $emailEnc = 'AES_ENCRYPT(' . $this->db->escape($email) . ', UNHEX(SHA2(' . $key . ',512)))';
+
+        // Contrôle d'accès : session ouverte sur ce courriel OU lien de
+        // réinitialisation encore valide (timetoreset < 15 min, même
+        // fenêtre qu'excRestPassw). Legacy ne vérifiait rien.
+        $sessionEmail = (string) ($this->sess('email') ?? '');
+        $autorise = $sessionEmail !== '' && strcasecmp($sessionEmail, $email) === 0;
+        if (! $autorise) {
+            $row = $this->db->query(
+                "SELECT timetoreset FROM villesrecipiendaire WHERE email = $emailEnc"
+            )->getRow();
+            $ts = $row !== null ? strtotime((string) $row->timetoreset) : false;
+            $autorise = $ts !== false && (time() - $ts) <= 900;
+        }
+        if (! $autorise) {
+            return $this->response->setStatusCode(403)->setBody(
+                'Lien de r&eacute;initialisation expir&eacute; ou session invalide. Recommencez la proc&eacute;dure.'
+            );
+        }
+
+        // Politique de mot de passe (côté serveur — le contrôle JS se
+        // contourne) : refus explicite, le formulaire est réaffiché.
+        if (! WebuserAuth::mdpRespectePolitique($password)) {
+            // passchange vide → flux du lien courriel (from=2, sans
+            // ancien mot de passe) ; sinon formulaire normal.
+            $from = trim((string) $this->request->getPostGet('passchange')) === '' ? 2 : 0;
+            return $this->outPage(view('villes/partials/chgpassw', [
+                'email'  => $email,
+                'from'   => $from,
+                'erreur' => ($this->sessLang() == 'fr')
+                    ? 'Le mot de passe doit faire au moins 10 caractères et contenir un chiffre et un caractère spécial.'
+                    : 'The password must be at least 10 characters and include a digit and a special character.',
+            ]));
+        }
+
         $password = 'AES_ENCRYPT(' . $this->db->escape($password) . ', UNHEX(SHA2(' . $key . ',512)))';
 
         $this->db->query(
             "UPDATE villesrecipiendaire
              SET forcechange = 0, password = $password
-             WHERE email = $email"
+             WHERE email = $emailEnc"
         );
 
         $error = $this->db->error();
@@ -276,12 +318,8 @@ class Ville extends BaseController
     public function ValidStrongPassW()
     {
         $password = urldecode((string) $this->request->getPostGet('password'));
-        $uppercase    = preg_match('@[A-Z]@', $password);
-        $lowercase    = preg_match('@[a-z]@', $password);
-        $number       = preg_match('@[0-9]@', $password);
-        $specialChars = preg_match('@[^\w]@', $password);
-
-        return $this->outText((! $uppercase || ! $lowercase || ! $number || ! $specialChars || strlen($password) < 8) ? '0' : '1');
+        // Politique : ≥10 caractères, ≥1 chiffre, ≥1 caractère spécial.
+        return $this->outText(WebuserAuth::mdpRespectePolitique($password) ? '1' : '0');
     }
 
     /**
@@ -446,6 +484,13 @@ class Ville extends BaseController
         $key  = $this->db->escape(self::KEYSHA);
 
         if (trim((string) $data['password']) != '') {
+            // Politique de mot de passe : non conforme → refus explicite.
+            if (! WebuserAuth::mdpRespectePolitique(urldecode((string) $data['password']))) {
+                $this->messageError = ($this->sessLang() == 'fr')
+                    ? 'Le mot de passe doit faire au moins 10 caractères et contenir un chiffre et un caractère spécial.'
+                    : 'The password must be at least 10 characters and include a digit and a special character.';
+                return $this->showProfil();
+            }
             $password = 'password = AES_ENCRYPT(' . $this->db->escape(urldecode((string) $data['password'])) . ', UNHEX(SHA2(' . $key . ',512))),';
         } else {
             $password = '';

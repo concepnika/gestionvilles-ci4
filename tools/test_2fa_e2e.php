@@ -354,10 +354,66 @@ ok($c === 200 && ! str_contains($body, '10 caractères'), 'postchange : mdp conf
 $r = $db->query('SELECT forcechange FROM webuser WHERE id_user = ' . TEST_ID);
 ok((string) $r->fetch_assoc()['forcechange'] === '0', 'forcechange remis à 0 après le changement');
 
+// ─── 11. Politique de mot de passe — citoyen (villesrecipiendaire) ───
+const VILLE_ID   = 999999;
+const VILLE_MAIL = 'testville@example.invalid';
+const VILLE_PASS = 'Ville1234!x'; // conforme : ≥10 car., chiffre + spécial
+const VILLE_KEY  = 'niKa64982c4edeb0brdf23vf'; // VilleService::KEYSHA
+
+$db->query('DELETE FROM villesrecipiendaire WHERE id = ' . VILLE_ID);
+$k = "UNHEX(SHA2('" . VILLE_KEY . "',512))";
+ok($db->query(
+    "INSERT INTO villesrecipiendaire
+        (id, idville, rang, email, password, nom, prenom, forcechange, place, uniqueid)
+     VALUES (" . VILLE_ID . ", 58, 1,
+             AES_ENCRYPT('" . VILLE_MAIL . "', $k),
+             AES_ENCRYPT('abc123', $k),
+             'Test', 'Ville', b'0', 1, 'TESTUNIQ123')"
+), 'citoyen de test créé (mdp volontairement faible)');
+
+$jar2 = tempnam(sys_get_temp_dir(), 'ville');
+
+// Login citoyen avec mdp faible → forcechange posé → /villes/login/change.
+[$c, $loc] = http('POST', '/villes/tdb/fr', [
+    'email' => VILLE_MAIL, 'password' => 'abc123',
+], $jar2);
+ok(isRedir($c) && str_contains($loc, '/villes/login/change'), 'citoyen mdp faible → /villes/login/change (got ' . $c . ' → ' . $loc . ')');
+$r = $db->query('SELECT forcechange+0 AS fc FROM villesrecipiendaire WHERE id = ' . VILLE_ID);
+ok((string) $r->fetch_assoc()['fc'] === '1', 'forcechange = 1 en base (citoyen)');
+
+// Règle côté endpoint AJAX ville.
+[, , $body] = http('GET', '/villes/login/validstrong?password=' . rawurlencode('Test1234!'), null, $jar2);
+ok($body === '0', 'villes/validstrong : 9 caractères refusés');
+[, , $body] = http('GET', '/villes/login/validstrong?password=' . rawurlencode(VILLE_PASS), null, $jar2);
+ok($body === '1', 'villes/validstrong : conforme accepté');
+
+// postchange anonyme → 403 ; en session + mdp faible → refus explicite.
+[$c] = http('GET', '/villes/login/postchange?email=' . rawurlencode(VILLE_MAIL)
+    . '&passnew=' . rawurlencode(VILLE_PASS), null, null);
+ok($c === 403, 'villes/postchange sans session ni lien valide → 403 (got ' . $c . ')');
+[, , $body] = http('GET', '/villes/login/postchange?email=' . rawurlencode(VILLE_MAIL)
+    . '&passnew=' . rawurlencode('Test1234!') . '&passchange=' . rawurlencode('abc123'), null, $jar2);
+ok(str_contains($body, '10 caract'), 'villes/postchange : nouveau mdp faible refusé avec message');
+
+// postchange conforme en session → accepté, forcechange remis à 0.
+[$c, $loc] = http('GET', '/villes/login/postchange?email=' . rawurlencode(VILLE_MAIL)
+    . '&passnew=' . rawurlencode(VILLE_PASS) . '&passchange=' . rawurlencode('abc123'), null, $jar2);
+ok(isRedir($c), 'villes/postchange : mdp conforme accepté (got ' . $c . ' → ' . $loc . ')');
+$r = $db->query('SELECT forcechange+0 AS fc FROM villesrecipiendaire WHERE id = ' . VILLE_ID);
+ok((string) $r->fetch_assoc()['fc'] === '0', 'forcechange citoyen remis à 0 après le changement');
+
+// Le nouveau mot de passe conforme connecte sans redirection forcée.
+[$c, $loc] = http('POST', '/villes/tdb/fr', [
+    'email' => VILLE_MAIL, 'password' => VILLE_PASS,
+], $jar2);
+ok($c === 200 && ! str_contains($loc, 'login/change'), 'citoyen mdp conforme → accueil sans changement forcé (got ' . $c . ')');
+
 // ─── Nettoyage ───
+$db->query('DELETE FROM villesrecipiendaire WHERE id = ' . VILLE_ID);
 $db->query('DELETE FROM webuser_2fa WHERE id_user = ' . TEST_ID);
 $db->query('DELETE FROM webuser WHERE id_user = ' . TEST_ID);
 unlink($jar);
+if (isset($jar2)) { unlink($jar2); }
 
 echo PHP_EOL . ($fail === 0 ? 'TOUT PASSE' : $fail . ' ÉCHEC(S)') . PHP_EOL;
 exit($fail === 0 ? 0 : 1);

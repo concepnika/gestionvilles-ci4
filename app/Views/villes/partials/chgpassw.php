@@ -61,6 +61,9 @@
         <h2 class="login-box-msg" style="margin-left:20px;margin-top:40px;">
           <?php echo gv_lang('changepass_reinitialise');?>
         </h2>
+        <?php if (! empty($erreur)): ?>
+          <p style="color:red; text-align:center;"><?= esc($erreur) ?></p>
+        <?php endif; ?>
         <div class="login-logo" style="align-content:center">
           <img src="/assets/img/logo.png" width="400" />
 

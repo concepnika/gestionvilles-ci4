@@ -4249,9 +4249,12 @@ class Gestion extends BaseController
             // se contourne) : refus explicite, le formulaire est
             // réaffiché avec le message.
             if (! \App\Libraries\WebuserAuth::mdpRespectePolitique($valPass)) {
+                // passchange vide → flux du lien courriel (from=2, sans
+                // ancien mot de passe) ; sinon formulaire normal.
+                $from = trim((string) $this->input->post_get('passchange', TRUE)) === '' ? 2 : 0;
                 return $this->response->setBody(view('partials/chgpassw', [
                     'email'  => $valEmail,
-                    'from'   => 0,
+                    'from'   => $from,
                     'erreur' => 'Le mot de passe doit faire au moins 10 caractères et contenir un chiffre et un caractère spécial.',
                 ]));
             }
