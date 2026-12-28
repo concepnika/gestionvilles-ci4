@@ -248,8 +248,10 @@ class Ville extends BaseController
         $emailEnc = 'AES_ENCRYPT(' . $this->db->escape($email) . ', UNHEX(SHA2(' . $key . ',512)))';
 
         // Contrôle d'accès : session ouverte sur ce courriel OU lien de
-        // réinitialisation encore valide (timetoreset < 15 min, même
-        // fenêtre qu'excRestPassw). Legacy ne vérifiait rien.
+        // réinitialisation encore valide. Chez les citoyens,
+        // timetoreset est une date d'EXPIRATION (envoi + 2 h, posée
+        // par sendPassword) — valide tant qu'elle n'est pas atteinte.
+        // Legacy ne vérifiait rien.
         $sessionEmail = (string) ($this->sess('email') ?? '');
         $autorise = $sessionEmail !== '' && strcasecmp($sessionEmail, $email) === 0;
         if (! $autorise) {
@@ -257,7 +259,7 @@ class Ville extends BaseController
                 "SELECT timetoreset FROM villesrecipiendaire WHERE email = $emailEnc"
             )->getRow();
             $ts = $row !== null ? strtotime((string) $row->timetoreset) : false;
-            $autorise = $ts !== false && (time() - $ts) <= 900;
+            $autorise = $ts !== false && $ts > time();
         }
         if (! $autorise) {
             return $this->response->setStatusCode(403)->setBody(
@@ -280,7 +282,7 @@ class Ville extends BaseController
             ]));
         }
 
-        $password = 'AES_ENCRYPT(' . $this->db->escape($password) . ', UNHEX(SHA2(' . $key . ',512)))';
+        $password = $this->db->escape(VilleService::hacherMdp($password));
 
         $this->db->query(
             "UPDATE villesrecipiendaire
@@ -303,16 +305,12 @@ class Ville extends BaseController
 
     public function ValidOldPassW()
     {
-        $key      = $this->db->escape(self::KEYSHA);
-        $email    = 'AES_ENCRYPT(' . $this->db->escape(urldecode((string) $this->request->getPostGet('email'))) . ', UNHEX(SHA2(' . $key . ',512)))';
-        $password = 'AES_ENCRYPT(' . $this->db->escape(urldecode((string) $this->request->getPostGet('password'))) . ', UNHEX(SHA2(' . $key . ',512)))';
-
-        $result = $this->db->query(
-            "SELECT id, idville, password,
-                    CONCAT(prenom, ' ', nom) AS NomComplet
-             FROM villesrecipiendaire WHERE email = $email AND password = $password"
+        // Hybride : hachage bcrypt ou repli AES Legacy via le service.
+        $email    = urldecode((string) $this->request->getPostGet('email'));
+        $password = urldecode((string) $this->request->getPostGet('password'));
+        return $this->outText(
+            $this->svc->validePass($email, $password) !== null ? '1' : '0'
         );
-        return $this->outText($result->getNumRows() > 0 ? '1' : '0');
     }
 
     public function ValidStrongPassW()
@@ -335,7 +333,6 @@ class Ville extends BaseController
 
         $sql = "SELECT id, idville, password,
                        AES_DECRYPT(email, UNHEX(SHA2($key,512))) as emailD,
-                       AES_DECRYPT(password, UNHEX(SHA2($key,512))) as passW,
                        CONCAT(prenom, ' ', nom) AS NomComplet
                 FROM villesrecipiendaire WHERE email = $email";
         $user = $this->db->query($sql)->getRow();
@@ -491,7 +488,7 @@ class Ville extends BaseController
                     : 'The password must be at least 10 characters and include a digit and a special character.';
                 return $this->showProfil();
             }
-            $password = 'password = AES_ENCRYPT(' . $this->db->escape(urldecode((string) $data['password'])) . ', UNHEX(SHA2(' . $key . ',512))),';
+            $password = 'password = ' . $this->db->escape(VilleService::hacherMdp(urldecode((string) $data['password']))) . ',';
         } else {
             $password = '';
         }

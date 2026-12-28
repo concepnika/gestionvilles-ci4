@@ -380,6 +380,9 @@ $jar2 = tempnam(sys_get_temp_dir(), 'ville');
 ok(isRedir($c) && str_contains($loc, '/villes/login/change'), 'citoyen mdp faible → /villes/login/change (got ' . $c . ' → ' . $loc . ')');
 $r = $db->query('SELECT forcechange+0 AS fc FROM villesrecipiendaire WHERE id = ' . VILLE_ID);
 ok((string) $r->fetch_assoc()['fc'] === '1', 'forcechange = 1 en base (citoyen)');
+// Le login AES a aussi déclenché la migration paresseuse vers bcrypt.
+$r = $db->query('SELECT password FROM villesrecipiendaire WHERE id = ' . VILLE_ID);
+ok(str_starts_with((string) $r->fetch_assoc()['password'], '$2y$'), 'blob AES migré en hachage bcrypt au login');
 
 // Règle côté endpoint AJAX ville.
 [, , $body] = http('GET', '/villes/login/validstrong?password=' . rawurlencode('Test1234!'), null, $jar2);

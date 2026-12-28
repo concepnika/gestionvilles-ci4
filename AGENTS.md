@@ -748,7 +748,26 @@ cellulaire / tablette Android :
   courriel** OU un `timetoreset` < 15 min (lien `excRestPassw`) —
   Legacy n'exigeait rien, n'importe qui pouvait écraser un mot de
   passe par courriel. Le refus réaffiche le formulaire avec `from`
-  déduit de `passchange` (vide → 2, flux lien courriel).
+  déduit de `passchange` (vide → 2, flux lien courriel). Chez les
+  citoyens, `timetoreset` est une **date d'expiration** (envoi + 2 h)
+  — le contrôle d'accès vérifie `timetoreset > now`, pas « < 15 min ».
+- **Mots de passe citoyens hachés** (2026-12-28) : fin du blob
+  `AES_ENCRYPT` réversible dans `villesrecipiendaire.password` —
+  même schéma que `webuser` (`password_hash(hash_hmac(sha256, mdp,
+  KEYSHA))`). `VilleService::validePass` vérifie bcrypt OU déchiffre
+  AES en repli, puis réécrit la ligne en hachage (**migration
+  paresseuse au login**) ; `hacherMdp()` centralise l'écriture
+  (`PostresetPassW`, `postProfil`, `VillesModel`/`RequetesModel`).
+  ⚠️ `tools/villes_mdp_hash.sql` (colonne → varbinary(255)) doit être
+  exécuté AVANT le code haché ; `tools/migrate_ville_passwords.php`
+  convertit les lignes restantes d'un coup (idempotent, lit `.env`,
+  aussi appelable via `public/` comme fixperms_whc.php). La grille
+  admin `sanivan/villes` n'affiche plus les mots de passe — champ
+  vide = « inchangé » (le bureau ne peut que réinitialiser, plus
+  lire). `sendPassword` envoie déjà un lien de réinitialisation (le
+  `specco` contient la valeur stockée — fonctionne avec le hachage).
+  Les **courriels** restent AES réversibles (requis : recherche par
+  `AES_ENCRYPT` déterministe).
 - **Modals** : `margin/max-width` sur `.modal-dialog`, `.modal-body`
   scrollable, carte `#polylineMapCedule` à 60 vh, tables larges en
   `overflow-x:auto`, bouton × de `modalRequete` réparé

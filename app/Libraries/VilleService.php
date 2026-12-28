@@ -40,24 +40,56 @@ class VilleService
     }
 
     /**
-     * Co_ville::ValidePass — vérifie le login citoyen (email + password
-     * AES). Retourne la ligne ou null.
+     * Co_ville::ValidePass — vérifie le login citoyen. Deux formats de
+     * mot de passe : hachage bcrypt ($2y$, nouveau) ou blob AES
+     * réversible (Legacy). Une ligne AES validée est réécrite en
+     * hachage (migration paresseuse). Retourne la ligne ou null.
      */
     public function validePass(string $email, string $password)
     {
         $key      = $this->db->escape(self::KEYSHA);
-        $emailSql    = 'AES_ENCRYPT(' . $this->db->escape($email) . ', UNHEX(SHA2(' . $key . ',512)))';
-        $passwordSql = 'AES_ENCRYPT(' . $this->db->escape($password) . ', UNHEX(SHA2(' . $key . ',512)))';
+        $emailSql = 'AES_ENCRYPT(' . $this->db->escape($email) . ', UNHEX(SHA2(' . $key . ',512)))';
 
         $row = $this->db->query(
-            "SELECT id, idville, rang,
+            "SELECT id, idville, rang, password,
                     (SELECT Nom FROM ville WHERE ville.id = villesrecipiendaire.idville) as NomVille,
                     AES_DECRYPT(email, UNHEX(SHA2({$key},512))) as email,
+                    AES_DECRYPT(password, UNHEX(SHA2({$key},512))) as clair,
                     nom, prenom, phone, cell, forcechange
              FROM villesrecipiendaire
-             WHERE password = {$passwordSql} AND email = {$emailSql}"
+             WHERE email = {$emailSql}"
         )->getRow();
-        return $row ?: null;
+        if ($row === null) {
+            return null;
+        }
+
+        $stored = (string) $row->password;
+        if (str_starts_with($stored, '$2y$')) {
+            $ok = password_verify(hash_hmac('sha256', $password, self::KEYSHA), $stored);
+        } else {
+            // Ancien format : comparaison sur le clair déchiffré.
+            $ok = hash_equals((string) $row->clair, $password);
+        }
+        if (! $ok) {
+            return null;
+        }
+        if (! str_starts_with($stored, '$2y$')) {
+            // Migration paresseuse vers le hachage.
+            $this->db->table('villesrecipiendaire')
+                ->where('id', (int) $row->id)
+                ->update(['password' => self::hacherMdp($password)]);
+        }
+        unset($row->password, $row->clair);
+        return $row;
+    }
+
+    /**
+     * Hachage d'un mot de passe citoyen — même schéma que webuser :
+     * HMAC-SHA256 (pepper KEYSHA) puis bcrypt.
+     */
+    public static function hacherMdp(string $password): string
+    {
+        return password_hash(hash_hmac('sha256', $password, self::KEYSHA), PASSWORD_DEFAULT);
     }
 
     // ──────────────────────────────────────────── Villes_model::zones

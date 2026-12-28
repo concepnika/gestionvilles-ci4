@@ -39,12 +39,15 @@ class VillesModel extends CompatModel
         $dataResult = array();
         $key = $this->db->escape($this->keysha);
         $email = $this->db->escape(urldecode($this->input->post_get('email')));
-        $password = $this->db->escape(urldecode($this->input->post_get('pass')));
+        // Mot de passe citoyen : hachage bcrypt (plus de blob AES).
+        $password = $this->db->escape(
+            \App\Libraries\VilleService::hacherMdp(urldecode((string) $this->input->post_get('pass')))
+        );
         $strSQL = "INSERT INTO villesrecipiendaire
 	                  (idville, rang, email, `password`)
 	                  VALUES ($idville, $rang,
                               AES_ENCRYPT($email, UNHEX(SHA2($key,512))),
-                              AES_ENCRYPT($password, UNHEX(SHA2($key,512))))";
+                              $password)";
         $this->db->query($strSQL);
         $error = $this->db->error();
         if (! empty($error['code'])) {
@@ -61,11 +64,17 @@ class VillesModel extends CompatModel
     {
         $key = $this->db->escape($this->keysha);
         $email = $this->db->escape(urldecode($this->input->post_get('email')));
-        $password = $this->db->escape(urldecode($this->input->post_get('pass')));
+        // Le champ mot de passe de la grille admin est vide par défaut
+        // (« vide = inchangé ») — il n'est plus possible de lire le
+        // mot de passe citoyen, seulement d'en poser un nouveau.
+        $pass = urldecode((string) $this->input->post_get('pass'));
+        $passSet = $pass === ''
+            ? ''
+            : ', `password` = ' . $this->db->escape(\App\Libraries\VilleService::hacherMdp($pass));
         $strSQL = "UPDATE villesrecipiendaire
                   SET
-                    email=AES_ENCRYPT($email, UNHEX(SHA2($key,512))),
-                    `password`=AES_ENCRYPT($password, UNHEX(SHA2($key,512)))
+                    email=AES_ENCRYPT($email, UNHEX(SHA2($key,512)))
+                    $passSet
                 WHERE idville = $idville AND rang = $rang";
         $this->db->query($strSQL);
         /** @var array $dataResult */
@@ -87,11 +96,13 @@ class VillesModel extends CompatModel
         /** @var string  $returnval */
         $returnval = '';
         /** @var string  $strSQL */
-        $strSQL = "SELECT id, idville, AES_DECRYPT(email, UNHEX(SHA2($key,512))) AS mail, AES_DECRYPT(password, UNHEX(SHA2($key,512))) AS pass, rang, nom,prenom,cell,phone FROM villesrecipiendaire WHERE idville = $idville";
+        // Les mots de passe citoyens sont hachés — non récupérables.
+        // La grille affiche un champ vide (= inchangé à la sauvegarde).
+        $strSQL = "SELECT id, idville, AES_DECRYPT(email, UNHEX(SHA2($key,512))) AS mail, rang, nom,prenom,cell,phone FROM villesrecipiendaire WHERE idville = $idville";
         $recipient = $this->db->query($strSQL);
         foreach ($recipient->getResult() as $row) {
             $this->data['inputEmail'.$row->rang] = $row->mail;
-            $this->data['inputPassword'.$row->rang] = $row->pass;
+            $this->data['inputPassword'.$row->rang] = '';
         }
         if (count($this->data) < 3) {
             for ($iter = 1; $iter < 4; $iter++) {

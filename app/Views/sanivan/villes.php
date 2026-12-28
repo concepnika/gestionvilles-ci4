@@ -201,7 +201,7 @@
               </div>
               <div class="form-group col-md-2 mb-2 mb-lg-0">
                 <label for="inputPassword1">Mot de passe</label>
-                <input type="password" class="form-control" id="inputPassword1" placeholder="Mot de passe" />
+                <input type="password" class="form-control" id="inputPassword1" placeholder="Vide = inchangé" />
               </div>
               <div class="form-group col-md-3 mb-3 mb-lg-0">
                 <div class="input-group" style="width:215px;margin-top:25px">
@@ -219,7 +219,7 @@
               </div>
               <div class="form-group col-md-2 mb-2 mb-lg-0">
                 <label for="inputPassword2">Mot de passe</label>
-                <input type="password" class="form-control" id="inputPassword2" placeholder="Mot de passe" />
+                <input type="password" class="form-control" id="inputPassword2" placeholder="Vide = inchangé" />
               </div>
               <div class="form-group col-md-3 mb-3 mb-lg-0">
                 <div class="input-group" style="width:215px;margin-top:25px">
@@ -237,7 +237,7 @@
               </div>
               <div class="form-group col-md-2 mb-2 mb-lg-0">
                 <label for="inputPassword3">Mot de passe</label>
-                <input type="password" class="form-control" id="inputPassword3" placeholder="Mot de passe" />
+                <input type="password" class="form-control" id="inputPassword3" placeholder="Vide = inchangé" />
               </div>
               <div class="form-group col-md-3 mb-3 mb-lg-0">
                 <div class="input-group" style="width:215px;margin-top:25px">
