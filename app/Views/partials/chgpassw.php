@@ -149,6 +149,12 @@
             <div class="help-block with-errors"></div>
           </div>
           <div class="col-sm-4 col-12 control-label"></div>
+          <div class="col-sm-7 col-12" style="margin-top:4px;">
+            <p style="font-size:small; color:#777; margin-bottom:4px;">
+              <?php echo gv_lang('changepass_infovalidpass');?>
+            </p>
+          </div>
+          <div class="col-sm-4 col-12 control-label"></div>
           <div class="col-sm-7 col-12 input-group">
 
             <div id="divValidStrong" style="display:none;">
