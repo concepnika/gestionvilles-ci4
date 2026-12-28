@@ -1,6 +1,13 @@
 # Disable directory browsing
 Options -Indexes
 
+# Journaux et fichiers de config presents dans le docroot : PHP ecrit
+# error_log ici a chaque erreur — sans ce bloc, il est telechargeable
+# par n'importe qui (chemins internes, SQL, donnees usagers).
+<FilesMatch "^(error_log|\.user\.ini|\.htpasswd|\.env.*)$">
+    Require all denied
+</FilesMatch>
+
 # ----------------------------------------------------------------------
 # Rewrite engine
 # ----------------------------------------------------------------------
