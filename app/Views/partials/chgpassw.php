@@ -31,7 +31,7 @@
   <link rel="stylesheet" href="/assets/fullcalendar/dist/fullcalendar.min.css" />
   <link rel="stylesheet" href="/assets/fullcalendar/dist/fullcalendar.print.min.css" media="print" />
   <!-- Theme style -->
-  <link rel="stylesheet" href="/assets/css/nikaadmin.css" />
+  <link rel="stylesheet" href="/assets/css/AdminLTE.css" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600,700,300italic,400italic,600italic" />
   <!-- Bootstrap 3.3.7 -->
   <link rel="stylesheet" href="/assets/vendor5/bootstrap.min.css" />
@@ -64,6 +64,13 @@
       color: darkblue;
       min-width: 200px;
     }
+        /* AdminLTE centre .login-box (margin:auto) a 360px — on
+           elargit le conteneur et le corps ensemble pour la mise en
+           page libelle + champ sur deux colonnes. */
+        .login-box {
+  width: 700px;
+  max-width: 95%;
+}
         .login-box-body,
 .register-box-body {
   background: #fff;
@@ -71,6 +78,7 @@
   border-top: 0;
   color: #666;
   width:700px;
+  max-width: 100%;
 }
 .login-box-body .form-control-feedback,
 .register-box-body .form-control-feedback {

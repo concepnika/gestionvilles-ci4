@@ -82,6 +82,16 @@ if (! function_exists('gv_lang')) {
             'login_connect' => 'Connexion',
             'login_forget' => 'Mot de passe oublié?',
             'inscription_adresse_courriel' => 'Adresse courriel',
+            'inscription_valide_passw' => 'Confirmez le mot de passe',
+            'inscription_erreur_passw' => 'Les mots de passe ne correspondent pas',
+            // Formulaire de changement de mot de passe
+            // (partials/chgpassw et villes/partials/chgpassw).
+            'changepass_reinitialise' => 'Réinitialisez votre mot de passe',
+            'changepass_passw_now' => 'Mot de passe actuel',
+            'changepass_passw_new' => 'Nouveau mot de passe',
+            'changepass_send' => 'Changer le mot de passe',
+            'changepass_infovalidoldpass' => 'Le mot de passe actuel est incorrect.',
+            'changepass_nonidentique' => 'Les mots de passe ne sont pas identiques.',
             // Politique de mot de passe (règle affichée sous le champ
             // « nouveau mot de passe » du formulaire de changement).
             'changepass_infovalidpass' => 'Au moins 10 caractères, dont un chiffre et un caractère spécial.',
