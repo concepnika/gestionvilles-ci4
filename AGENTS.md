@@ -123,7 +123,10 @@ encryption.key = 'base64:<32 octets aléatoires en base64>'
 6. Schéma local : s'assurer que `camionjour` a les colonnes
    `debut1..4`, `fin1..4`, `Depotoire1..4`, `Ticket1..4`, `Tonnage1..4`
    (ajoutées sur la machine d'origine — voir note plus bas) et exécuter
-   `tools/webuser_2fa.sql` (table 2FA — voir section dédiée)
+   `tools/webuser_2fa.sql` (table 2FA — voir section dédiée),
+   `tools/villes_mdp_hash.sql` (colonne `villesrecipiendaire.password`
+   élargie — voir « Divergences voulues ») et `tools/camions_poids.sql`
+   (colonne `camions.Poids`, poids du camion)
 7. Test : `php tools/mksess.php` → cookie `ci_session`, puis
    `./sweep.sh` (balayage Legacy vs CI4)
 
