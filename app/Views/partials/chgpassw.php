@@ -281,8 +281,12 @@
         title: 'Mot de passe sécurisé',
         content: function () { return etat().html; }
       });
+      // Ce build de Bootstrap ne fournit pas getTipElement() publique :
+      // l'élément est accessible via pop.tip une fois l'infobulle ouverte.
+      function tipEl() { return pop.tip || document.querySelector('.popover'); }
       function rafraichir() {
-        var e = etat(), tip = pop.getTipElement();
+        var e = etat(), tip = tipEl();
+        if (!tip) { return; }
         var corps = tip.querySelector('.popover-body'), tete = tip.querySelector('.popover-header');
         if (corps) { corps.innerHTML = e.html; }
         if (tete) {
@@ -319,18 +323,27 @@
           secours();
         }
       }
-      champ.addEventListener('focus', function () { pop.show(); rafraichir(); });
+      var cacheTimer = null;
+      // ValidStrongPassW (onblur du champ) redonne le focus quand le mot
+      // de passe est invalide : le focus annule le hide différé par blur.
+      champ.addEventListener('focus', function () { clearTimeout(cacheTimer); pop.show(); rafraichir(); });
       champ.addEventListener('input', rafraichir);
-      champ.addEventListener('blur', function () { setTimeout(function () { pop.hide(); }, 150); });
-      var tip = pop.getTipElement();
-      // Empêche le clic dans l'infobulle de faire perdre le focus au
-      // champ (ce qui la refermerait avant le clic sur le bouton).
-      tip.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
-      tip.addEventListener('click', function (ev) {
-        var b = ev.target.closest ? ev.target.closest('button') : null;
-        if (!b) { return; }
-        if (b.classList.contains('mdp-generer')) { appliquer(); }
-        else if (b.classList.contains('mdp-copier')) { copier(b); }
+      champ.addEventListener('blur', function () { cacheTimer = setTimeout(function () { pop.hide(); }, 150); });
+      // L'élément de l'infobulle n'existe qu'après son insertion dans le
+      // DOM : les gestionnaires s'y attachent à l'événement « inserted ».
+      champ.addEventListener('inserted.bs.popover', function () {
+        var tip = tipEl();
+        if (!tip || tip._mdpLie) { return; }
+        tip._mdpLie = true;
+        // Empêche le clic dans l'infobulle de faire perdre le focus au
+        // champ (ce qui la refermerait avant le clic sur le bouton).
+        tip.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+        tip.addEventListener('click', function (ev) {
+          var b = ev.target.closest ? ev.target.closest('button') : null;
+          if (!b) { return; }
+          if (b.classList.contains('mdp-generer')) { appliquer(); }
+          else if (b.classList.contains('mdp-copier')) { copier(b); }
+        });
       });
     })();
 
