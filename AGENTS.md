@@ -107,7 +107,7 @@ Puis redémarrer Apache (`wampapache64`).
 ### `.env` (non commité — à recréer)
 
 ```ini
-app.baseURL = 'http://gestionvillesci4.local/'
+app.baseURL = 'https://gestionvillesci4.local/'   # HTTPS local depuis le 2026-12-31
 database.default.hostname = localhost
 database.default.database = gestionvilles
 database.default.username = root
