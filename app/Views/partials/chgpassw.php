@@ -70,6 +70,10 @@
     .mdp-regles li::before { content: "\2717\00a0"; color: #c62828; font-weight: bold; }
     .mdp-regles li.ok::before { content: "\2713\00a0"; color: #2e7d32; }
     .popover-header.mdp-ok { color: #2e7d32; font-weight: bold; }
+    .mdp-genere { margin-top: 8px; }
+    .mdp-genere code { display: block; font-size: 15px; letter-spacing: 1px; word-break: break-all; background: #f5f5f5; padding: 6px 8px; border-radius: 4px; color: #111; }
+    .mdp-outils { margin-top: 8px; display: flex; gap: 6px; }
+    .mdp-note { margin-top: 4px; font-size: 12px; color: #666; }
         /* AdminLTE centre .login-box (margin:auto) a 360px — on
            elargit le conteneur et le corps ensemble pour la mise en
            page libelle + champ sur deux colonnes. */
@@ -227,11 +231,30 @@
     (function () {
       var champ = document.getElementById('passnew');
       if (!champ || !window.bootstrap) { return; }
+      var genere = null;
       var regles = [
         ['au moins 10 caractères', function (v) { return v.length >= 10; }],
         ['au moins un chiffre', function (v) { return /[0-9]/.test(v); }],
         ['au moins un caractère spécial', function (v) { return /[^A-Za-z0-9]/.test(v); }]
       ];
+      function hasardIndex(n) {
+        var t = new Uint32Array(1);
+        window.crypto.getRandomValues(t);
+        return t[0] % n;
+      }
+      function hasard(choix) { return choix[hasardIndex(choix.length)]; }
+      function creer() {
+        // 16 caractères pris dans les 4 classes (sans les caractères
+        // ambigus O/0, I/l) : toujours conforme aux trois règles.
+        var classes = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789', '!@%*+-?_='];
+        var tous = classes.join(''), mdp = classes.map(hasard);
+        while (mdp.length < 16) { mdp.push(hasard(tous)); }
+        for (var i = mdp.length - 1; i > 0; i--) {
+          var j = hasardIndex(i + 1), tmp = mdp[i];
+          mdp[i] = mdp[j]; mdp[j] = tmp;
+        }
+        return mdp.join('');
+      }
       function etat() {
         var v = champ.value, tout = true, html = '<ul class="mdp-regles">';
         regles.forEach(function (r) {
@@ -239,7 +262,16 @@
           tout = tout && ok;
           html += '<li class="' + (ok ? 'ok' : 'ko') + '">' + r[0] + '</li>';
         });
-        return { html: html + '</ul>', tout: tout };
+        html += '</ul>';
+        if (genere !== null && v === genere) {
+          html += '<div class="mdp-genere"><code>' + genere + '</code>' +
+            '<div class="mdp-note">Notez-le maintenant : il ne sera plus affiché.</div></div>';
+        }
+        html += '<div class="mdp-outils"><button type="button" class="btn btn-sm btn-secondary mdp-generer">Générer</button>';
+        if (genere !== null && v === genere) {
+          html += '<button type="button" class="btn btn-sm btn-outline-primary mdp-copier">Copier</button>';
+        }
+        return { html: html + '</div>', tout: tout };
       }
       var pop = new bootstrap.Popover(champ, {
         html: true,
@@ -258,9 +290,48 @@
           tete.classList.toggle('mdp-ok', e.tout);
         }
       }
+      function appliquer() {
+        genere = creer();
+        champ.value = genere;
+        var conf = document.getElementById('passconf');
+        if (conf) { conf.value = genere; }
+        rafraichir();
+        if (typeof ValidStrongPassW === 'function') { ValidStrongPassW(); }
+        if (typeof VerifIsSame === 'function') { VerifIsSame(); }
+      }
+      function copier(bouton) {
+        var fin = function () {
+          bouton.textContent = 'Copié !';
+          setTimeout(function () { bouton.textContent = 'Copier'; }, 1500);
+        };
+        var secours = function () {
+          var zone = document.createElement('textarea');
+          zone.value = genere;
+          document.body.appendChild(zone);
+          zone.select();
+          document.execCommand('copy');
+          document.body.removeChild(zone);
+          fin();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(genere).then(fin, secours);
+        } else {
+          secours();
+        }
+      }
       champ.addEventListener('focus', function () { pop.show(); rafraichir(); });
       champ.addEventListener('input', rafraichir);
       champ.addEventListener('blur', function () { setTimeout(function () { pop.hide(); }, 150); });
+      var tip = pop.getTipElement();
+      // Empêche le clic dans l'infobulle de faire perdre le focus au
+      // champ (ce qui la refermerait avant le clic sur le bouton).
+      tip.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      tip.addEventListener('click', function (ev) {
+        var b = ev.target.closest ? ev.target.closest('button') : null;
+        if (!b) { return; }
+        if (b.classList.contains('mdp-generer')) { appliquer(); }
+        else if (b.classList.contains('mdp-copier')) { copier(b); }
+      });
     })();
 
     function VerifIsSame() {
