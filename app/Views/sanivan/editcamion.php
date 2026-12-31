@@ -138,6 +138,7 @@
                                 <tr style="text-align:right;">
                                   <td class="cellule" align="center">Supprimé</td>
     							                <td class="cellule" align="center"># Camion</td>
+    							                <td class="cellule" align="center">Poids</td>
     							                <td class="cellule" align="center">Type de camion</td>
                                   <td class="cellule" align="center">Automatique</td>
                                   <td class="cellule" align="center">Manuel</td>
@@ -395,57 +396,62 @@
 </div>
   
 <div class="modal fade" id="modalEditCamion" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel" aria-hidden="true">
-    <div class="modal-dialog" style="min-height:80%;width:1000px;">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header btn-primary">
-                <button type="button" class="close" data-bs-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                <h3 class="modal-title" id="plTitreMsgUpd" style="color:white;text-align:center;">Edition du camion:&nbsp;</h3>
-                
+                <h3 class="modal-title" id="plTitreMsgUpd" style="color:white;">Edition du camion&nbsp;</h3>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
 			</div>
-      <div id="divEditCam">
-        <section class="panel panel-featured-left">
-        <div  class="panel-body">
-          <section class="card">
-				<form >
-														<table border="0" cellspacing="0" cellpadding="10" class="txtnormal">
-															 <tr>
-                                 <td> &nbsp;&nbsp;&nbsp;</td>
-                              <td><h4># Camion :</h4><br> <input class="form-control"  id="edtCam" type="text" value="" style="width:100%" disabled>
-                              </td>
-                              
-                              <td> &nbsp;&nbsp;&nbsp;</td>
-                              <td><h4>Type de Camion :</h4><br> <select class="form-control" id="selTypeCamUpd">
-                                    <option value="">Choisir</option>
-                                      <?php echo ($updcamion ?? '') ; ?>
-                                    </select></td>
-                                <td> &nbsp;&nbsp;&nbsp;</td>
-                            </tr>
-															<tr>
-                                <td>&nbsp;</td>
-																<td>&nbsp;</td>
-                                <td>&nbsp;</td>
-                                <td>&nbsp;</td>
-                                <td>&nbsp;</td>
-															</tr>
-															<tr>
-                                <td><label style="font-weight: bold; "> <input class="form-check-input" type="checkbox" id="chkDelete" />&nbsp; &nbsp; Supprimé &nbsp; &nbsp;</label></td>
-		                            <td> <label style="font-weight: bold; "> <input class="form-check-input" type="checkbox" id="chkAuto" />&nbsp; &nbsp; Automatique </label></td>
-                                <td> <label style="font-weight: bold; "> <input class="form-check-input" type="checkbox" id="chkManuel" />&nbsp; &nbsp; Manuel &nbsp; &nbsp;</label></td>
-		                             <td><label style="font-weight: bold; "> <input class="form-check-input" type="checkbox" id="chkTreuil" />&nbsp; &nbsp; Trueil </label></td>
-                                 <td><label style="font-weight: bold; "> <input class="form-check-input" type="checkbox" id="chkVerseur" />&nbsp; &nbsp; Verseur </label></td>
-															</tr>
-
-														</table>
-													</form>
-
-          </section>
-          </div>
-
-      </section>
-      </div>
+            <div class="modal-body">
+				<form>
+					<div class="row g-3">
+						<div class="col-md-4">
+							<label class="form-label fw-bold" for="edtCam"># Camion</label>
+							<input class="form-control" id="edtCam" type="text" value="" disabled>
+						</div>
+						<div class="col-md-4">
+							<label class="form-label fw-bold" for="selTypeCamUpd">Type de camion</label>
+							<select class="form-select" id="selTypeCamUpd">
+								<option value="">Choisir</option>
+								<?php echo ($updcamion ?? '') ; ?>
+							</select>
+						</div>
+						<div class="col-md-4">
+							<label class="form-label fw-bold" for="edtPoids">Poids</label>
+							<div class="input-group">
+								<input class="form-control text-end" id="edtPoids" type="number" step="0.01" min="0" value="">
+								<span class="input-group-text">t</span>
+							</div>
+						</div>
+					</div>
+					<hr class="my-3">
+					<div class="d-flex flex-wrap gap-4">
+						<div class="form-check">
+							<input class="form-check-input" type="checkbox" id="chkDelete">
+							<label class="form-check-label fw-bold text-danger" for="chkDelete">Supprimé</label>
+						</div>
+						<div class="form-check">
+							<input class="form-check-input" type="checkbox" id="chkAuto">
+							<label class="form-check-label fw-bold" for="chkAuto">Automatique</label>
+						</div>
+						<div class="form-check">
+							<input class="form-check-input" type="checkbox" id="chkManuel">
+							<label class="form-check-label fw-bold" for="chkManuel">Manuel</label>
+						</div>
+						<div class="form-check">
+							<input class="form-check-input" type="checkbox" id="chkTreuil">
+							<label class="form-check-label fw-bold" for="chkTreuil">Treuil</label>
+						</div>
+						<div class="form-check">
+							<input class="form-check-input" type="checkbox" id="chkVerseur">
+							<label class="form-check-label fw-bold" for="chkVerseur">Verseur</label>
+						</div>
+					</div>
+				</form>
+            </div>
 			<div class="modal-footer">
-            <button type="button" id="btnUpdCamion" onclick="sendCamionInfo()" class="btn-primary btn"  style="margin:4px 5px 0 0;" data-bs-dismiss="modal"> Enregistrer </button>
-            <button type="button"  class="btn btn-danger" data-bs-dismiss="modal" style="margin:4px 5px 0 0;">Fermer</button>
+                <button type="button" id="btnUpdCamion" onclick="sendCamionInfo()" class="btn btn-primary" data-bs-dismiss="modal">Enregistrer</button>
+                <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Fermer</button>
             </div>
         </div>
     </div>

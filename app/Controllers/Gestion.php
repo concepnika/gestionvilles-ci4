@@ -2205,6 +2205,16 @@ class Gestion extends BaseController
             $this->load->model("Cedules_model", "cedules");
             $nocamion = $this->input->get('camion');
             $nocamion = $this->db->escape($nocamion);
+            // Paramètre optionnel : absent → la colonne n'est pas touchée ;
+            // vide ou non numérique → NULL ; sinon la valeur.
+            $poidsParam = $this->input->get('poids');
+            $poidsVal = 'NULL';
+            if ($poidsParam !== null) {
+                $p = str_replace(',', '.', trim((string) $poidsParam));
+                if ($p !== '' && is_numeric($p)) {
+                    $poidsVal = (string) (float) $p;
+                }
+            }
             $strSQL = "SELECT NoCamion FROM camions WHERE  NoCamion = $nocamion";
             $query = $this->db->query($strSQL);
             $row = $query->getRow();
@@ -2212,8 +2222,8 @@ class Gestion extends BaseController
                 $typecamion = $this->db->escape($typecamion);
                 /** @var string  $strSQL */
                 $strSQL = "INSERT INTO camions
-    	                      (NoCamion, TypeCamion,IsAutomatique,IsManuel,IsVerseur,HaveWinch)
-    	                      VALUES ($nocamion, $typecamion,$auto,$manuel,$verseur,$treuil)";
+    	                      (NoCamion, TypeCamion,IsAutomatique,IsManuel,IsVerseur,HaveWinch".($poidsParam !== null ? ',Poids' : '').")
+    	                      VALUES ($nocamion, $typecamion,$auto,$manuel,$verseur,$treuil".($poidsParam !== null ? ','.$poidsVal : '').")";
                 $this->db->query($strSQL);
                 // $this->remote_db->query($strSQL); // Désactivé - connexion distante bloquée sur WHC
             } else {
@@ -2226,7 +2236,8 @@ class Gestion extends BaseController
     		                      IsManuel=$manuel,
     		                      IsVerseur=$verseur,
     		                      HaveWinch=$treuil,
-    		                      isdeleted=$isdel
+    		                      isdeleted=$isdel".($poidsParam !== null ? ",
+    		                      Poids=$poidsVal" : '')."
     	                      WHERE  NoCamion = $nocamion";
                 $this->db->query($strSQL);
                 // $this->remote_db->query($strSQL); // Désactivé - connexion distante bloquée sur WHC

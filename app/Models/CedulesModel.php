@@ -2953,12 +2953,13 @@ class CedulesModel extends CompatModel
 
                               <td colspan="2"><h4>Type de camion :</h4><br> <select class="form-control" id="selTypeCamion"><option value="0" selected >Choisir</option>'.$this->GetAllTypeCamion( '' ).'</td>
 
+                              <td colspan="2"><h4>Poids (t) :</h4><br> <input class="form-control" id="edtPoidsAdd" type="number" step="0.01" min="0" value="" style="width:50%"></td>
                               </tr>
 															<tr>
-																<td colspan="4">&nbsp;</td>
+																<td colspan="6">&nbsp;</td>
 															</tr>
 															<tr>
-                                <td colspan="4">
+                                <td colspan="6">
                                  <table cellspacing="0" cellpadding="10" class="txtnormal">
                                     <tr>
 		                            <td> <label style="font-weight: bold; "> &nbsp; &nbsp;<input class="form-check-input" type="checkbox" id="chkAutoAdd" />&nbsp; Automatique &nbsp; &nbsp;</label></td>
@@ -2970,7 +2971,7 @@ class CedulesModel extends CompatModel
                                  </tr>
                                  </td>
                               <tr>
-																<td colspan="4">&nbsp;</td>
+																<td colspan="6">&nbsp;</td>
 															</tr>
                             <tr>
                               <td ><button type="button" onclick="sendCamionInfo()" class="btn-success btn" > Enregistrer </button>
@@ -2986,7 +2987,7 @@ class CedulesModel extends CompatModel
     /** @var string $returnval */
     $returnval = '';
     /** @var string $strSQL */
-    $strSQL = "Select NoCamion, TypeCamion,
+    $strSQL = "Select NoCamion, TypeCamion, Poids,
       (SELECT typecamion.Nom FROM typecamion WHERE id = camions.TypeCamion) AS TypeCam,
       IsAutomatique, IsManuel, IsVerseur, HaveWinch, Description, isdeleted from camions $showdeleted Order By NoCamion";
     $ville = $this->db->query($strSQL);
@@ -3005,6 +3006,7 @@ class CedulesModel extends CompatModel
       $returnval .= '<tr>
 													<td><label '.(($row->isdeleted == 1)? ' class="label label-danger"' : ' class="label label-info"').' id="isdel_'.str_replace(' ', '_', $row->NoCamion).'">'.$enligne.'</td>
                             <td><label id="cam_'.str_replace(' ', '_', $row->NoCamion).'">'.$row->NoCamion.'</td>
+                            <td><label id="poids_'.str_replace(' ', '_', $row->NoCamion).'">'.($row->Poids ?? '').'</td>
                             <td><label id="selTypeCamion_'.str_replace(' ', '_', $row->NoCamion).'">'.$row->TypeCam.'</td>
 		                    <td><label '.(($row->IsAutomatique == 1)? ' class="label label-success"' : '').' id="auto_'.str_replace(' ', '_', $row->NoCamion).'">'.$auto.'</td>
                         <td><label '.(($row->IsManuel == 1)? ' class="label label-success"' : '').' id="manuel_'.str_replace(' ', '_', $row->NoCamion).'">'.$manuel.'</td>

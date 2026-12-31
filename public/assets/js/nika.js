@@ -1986,6 +1986,7 @@ function ShowCamionInfo(id) {
 	}).done(function (data) {
 		var objData = JSON.parse(data);		
 		$("#edtCam").val(objData.NoCamion);
+		$("#edtPoids").val(objData.Poids || '');
 		$("#plTitreMsgUpd").html('Edition du camion:&nbsp;' + objData.NoCamion);
 		$("#selTypeCamUpd").val(objData.TypeCamion).change();
 		if (objData.isdeleted === "1") {
@@ -2133,7 +2134,7 @@ function sendCamionInfo() {
 		if ($("#chkVerseurAdd").prop('checked') == true) {
 			verseur = 1;
 		}
-		urlName = "/sanivan/sendcamioninfo/" + $("#selTypeCamion").val() + "/" + isdel + "/" + auto + "/" + manuel + "/" + treuil + "/" + verseur + "?camion=" + $("#nocamiontoadd").val();
+		urlName = "/sanivan/sendcamioninfo/" + $("#selTypeCamion").val() + "/" + isdel + "/" + auto + "/" + manuel + "/" + treuil + "/" + verseur + "?camion=" + $("#nocamiontoadd").val() + ($("#edtPoidsAdd").length ? "&poids=" + encodeURIComponent($("#edtPoidsAdd").val()) : "");
 		$.ajax({
 			async: true,
 			type: "POST",
@@ -2159,7 +2160,7 @@ function sendCamionInfo() {
 		if ($("#chkVerseur").prop('checked') == true) {
 			verseur = 1;
 		}
-		urlName = "/sanivan/sendcamioninfo/" + $("#selTypeCamUpd").val() + "/" + isdel + "/" + auto + "/" + manuel + "/" + treuil + "/" + verseur + "?camion=" + nocamion;
+		urlName = "/sanivan/sendcamioninfo/" + $("#selTypeCamUpd").val() + "/" + isdel + "/" + auto + "/" + manuel + "/" + treuil + "/" + verseur + "?camion=" + nocamion + ($("#edtPoids").length ? "&poids=" + encodeURIComponent($("#edtPoids").val()) : "");
 		$.ajax({
 			async: true,
 			type: "POST",
