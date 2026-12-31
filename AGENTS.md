@@ -39,20 +39,23 @@ la migration, avec session partagée.
 ```apache
 <VirtualHost *:80>
     ServerName gestionvillesci4.local
-    DocumentRoot "e:/devin_projet/gestionvilles-ci4/public"
+    DocumentRoot "D:\Programmations\php appl\gestionvilles-ci4\public"
 
-    # Routage front-controller AU NIVEAU VHOST : le .htaccess de
-    # public/ garde RewriteBase /ci4/ pour la prod.
+    # Routage front-controller AU NIVEAU VHOST (le .htaccess de
+    # public/ garde RewriteBase /ci4/ pour la prod).
     RewriteEngine On
     RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f
     RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-d
     RewriteRule ^/(?!index\.php)(.+)$ /index.php/$1 [L]
 
-    <Directory "e:/devin_projet/gestionvilles-ci4/public">
-        Options +Includes +FollowSymLinks +MultiViews
+    <Directory "D:\Programmations\php appl\gestionvilles-ci4\public">
+        Options +Indexes +Includes +FollowSymLinks +MultiViews
         AllowOverride All
         AcceptPathInfo On
-        Require local
+        <RequireAll>
+          Require local
+          Require expr "%{HTTP_HOST} =~ m#^(gestionvillesci4\.local|localhost|[0-9.]+|\[[0-9a-f:.]+\])(:[0-9]+)?$#i"
+        </RequireAll>
     </Directory>
 
     <IfModule fcgid_module>
@@ -66,6 +69,21 @@ la migration, avec session partagée.
     </IfModule>
 </VirtualHost>
 ```
+
+- **HTTPS local (2026-12-31)** : le même bloc existe en
+  `<VirtualHost *:443>`, avec après `DocumentRoot` les directives
+  `SSLEngine on`, `SSLCertificateFile` et `SSLCertificateKeyFile`
+  vers `conf\ssl\wamp-local.pem` et `wamp-local-key.pem` — un seul
+  certificat **mkcert** (autorité `%LOCALAPPDATA%\mkcert`, installée
+  pour l'usager Windows) couvre `localhost`, `127.0.0.1`, `::1` et
+  tous les `*.local` du poste ; il expire en **mars 2029** (le
+  regénérer : `mkcert -cert-file … -key-file … <noms>`). Redémarrer
+  Apache après toute modification du fichier.
+- ⚠️ WampServer **réécrit** `httpd-vhosts.conf` (la mise à jour
+  3.4.5 y a ajouté les `<RequireAll>`/`Require expr` et écrasé la
+  version précédente sans sauvegarde). Copies de référence dans
+  `conf\extra\` : `httpd-vhosts.conf.bak-20261231-apres-update-3.4.5`
+  (HTTP seul) et `…-3.4.5.https` (avec les blocs `*:443`).
 
 Fichier `C:\Windows\System32\drivers\etc\hosts` (déjà présent sur la
 machine d'origine) :
