@@ -121,9 +121,13 @@ database.remote.username = '<usager>'
 database.remote.password = '<mot de passe>'
 database.remote.database = 'rdfroutes_daoust'
 # + samsara.apiKey, samsara.baseUrl, osrm.base, sanivan.uploadDir
-# + email.* (optionnel, local seulement : bloc SMTP Mailtrap pour que
-#   les codes de connexion 2FA partent vraiment — voir le .env local ;
-#   WHC garde protocol 'mail', sans ce bloc)
+# + email.* (optionnel, local seulement, pour que les codes de connexion
+#   2FA partent vraiment — voir le .env local ; WHC garde protocol
+#   'mail', sans ce bloc). Local (2026-12-31) : Papercut SMTP, qui écoute
+#   sur 127.0.0.1:25 — email.SMTPHost = 127.0.0.1, email.SMTPPort = 25,
+#   email.SMTPCrypto = "" (le défaut de Config\Email est 'tls' : sans
+#   cette ligne vide, l'envoi échoue contre Papercut). L'ancien bloc
+#   Mailtrap est conservé en commentaire dans le .env.
 #   (voir MIGRATION.md § ".env")
 # Double authentification (2FA) — requis pour chiffrer les secrets TOTP
 encryption.key = 'base64:<32 octets aléatoires en base64>'
