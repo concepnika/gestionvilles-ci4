@@ -64,6 +64,12 @@
       color: darkblue;
       min-width: 200px;
     }
+    /* Infobulle « mot de passe sécurisé » du champ nouveau mot de passe */
+    .mdp-regles { list-style: none; margin: 0; padding-left: 0; text-align: left; font-size: 14px; }
+    .mdp-regles li { padding: 2px 0; color: #333; }
+    .mdp-regles li::before { content: "\2717\00a0"; color: #c62828; font-weight: bold; }
+    .mdp-regles li.ok::before { content: "\2713\00a0"; color: #2e7d32; }
+    .popover-header.mdp-ok { color: #2e7d32; font-weight: bold; }
         /* AdminLTE centre .login-box (margin:auto) a 360px — on
            elargit le conteneur et le corps ensemble pour la mise en
            page libelle + champ sur deux colonnes. */
@@ -98,8 +104,8 @@
 </head>
 <body class="hold-transition login-page">
   <div class="login-box">
-    <div class="login-logo" style="margin-left: 200px;">
-      <img src="/assets/img/logo.png" width="250" />
+    <div class="login-logo" style="margin-left: 0; text-align: center;">
+      <img src="/assets/img/logo.png" width="250" style="display: block; margin: 0 auto;" />
     </div>
     <!-- /.login-logo -->
     <div class="login-box-body">
@@ -215,6 +221,48 @@
 				increaseArea: '20%' /* optional */
 			});
     });
+    // Infobulle « mot de passe sécurisé » : les règles sont vérifiées au fil
+    // de la saisie (même règle que le serveur : au moins 10 caractères,
+    // un chiffre, un caractère spécial).
+    (function () {
+      var champ = document.getElementById('passnew');
+      if (!champ || !window.bootstrap) { return; }
+      var regles = [
+        ['au moins 10 caractères', function (v) { return v.length >= 10; }],
+        ['au moins un chiffre', function (v) { return /[0-9]/.test(v); }],
+        ['au moins un caractère spécial', function (v) { return /[^A-Za-z0-9]/.test(v); }]
+      ];
+      function etat() {
+        var v = champ.value, tout = true, html = '<ul class="mdp-regles">';
+        regles.forEach(function (r) {
+          var ok = r[1](v);
+          tout = tout && ok;
+          html += '<li class="' + (ok ? 'ok' : 'ko') + '">' + r[0] + '</li>';
+        });
+        return { html: html + '</ul>', tout: tout };
+      }
+      var pop = new bootstrap.Popover(champ, {
+        html: true,
+        trigger: 'manual',
+        placement: 'right',
+        container: 'body',
+        title: 'Mot de passe sécurisé',
+        content: function () { return etat().html; }
+      });
+      function rafraichir() {
+        var e = etat(), tip = pop.getTipElement();
+        var corps = tip.querySelector('.popover-body'), tete = tip.querySelector('.popover-header');
+        if (corps) { corps.innerHTML = e.html; }
+        if (tete) {
+          tete.textContent = e.tout ? 'Mot de passe sécurisé' : 'Mot de passe à renforcer';
+          tete.classList.toggle('mdp-ok', e.tout);
+        }
+      }
+      champ.addEventListener('focus', function () { pop.show(); rafraichir(); });
+      champ.addEventListener('input', rafraichir);
+      champ.addEventListener('blur', function () { setTimeout(function () { pop.hide(); }, 150); });
+    })();
+
     function VerifIsSame() {
       if ($('#passnew').val() != $('#passconf').val()) {
         $('#divValidSame').show();
