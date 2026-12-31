@@ -304,7 +304,7 @@
             <div class="input-group input-group-sm"  style="width:230px">
                <span class="input-group-btn">
               <button type="button" id="btnPrevAnnee" class="btn btn-info btn-flat" onclick="ChangeAnnee(1)" >
-                  <i class='fas fa-angle-left' style='font-size:24px;'></i>&nbsp;
+                  <i class='fa fa-angle-left' style='font-size:24px;'></i>&nbsp;
               </button>
               </span>
               <select class="form-control" name="optAnnee" id="optAnnee" onchange="ChangeAnnee(this.value)" >

@@ -173,10 +173,10 @@
         "sZeroRecords": "Aucun &eacute;l&eacute;ment &agrave; afficher",
         "sEmptyTable": "Aucune donn&eacute;e disponible dans le tableau",
         "oPaginate": {
-          "sFirst": "<span><b><i class='fas fa-angle-double-left' style='font-size:28px;'></i></b>&nbsp;</span>",
-          "sPrevious": "<span><b><i class='fas fa-angle-left' style='font-size:28px;'></i></b>&nbsp;</span>",
-          "sNext": "<span><b><i class='fas fa-angle-right' style='font-size:28px;'></i></b>&nbsp;</span>",
-          "sLast": "<span><b><i class='fas fa-angle-double-right' style='font-size:28px;'></i></b>&nbsp;</span>"
+          "sFirst": "<span><b><i class='fa fa-angle-double-left' style='font-size:28px;'></i></b>&nbsp;</span>",
+          "sPrevious": "<span><b><i class='fa fa-angle-left' style='font-size:28px;'></i></b>&nbsp;</span>",
+          "sNext": "<span><b><i class='fa fa-angle-right' style='font-size:28px;'></i></b>&nbsp;</span>",
+          "sLast": "<span><b><i class='fa fa-angle-double-right' style='font-size:28px;'></i></b>&nbsp;</span>"
         }
       }
     })
