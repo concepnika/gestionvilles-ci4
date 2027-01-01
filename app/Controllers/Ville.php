@@ -345,8 +345,8 @@ class Ville extends BaseController
 
             $data = [
                 'nom' => $user->NomComplet,
-                'password' => '<a href="https://www.robert-daoust.ca/villes/login/confirmeinfo?specco='
-                    . $userPass . '&no=' . $user->id . date('is') . '">'
+                'password' => '<a href="'.base_url('villes/login/confirmeinfo?specco='
+                    . $userPass . '&no=' . $user->id . date('is')) . '">'
                     . (($this->sessLang() == 'fr')
                         ? "Cliquer ici pour r&eacute;initialiser votre mot de passe"
                         : 'Click here to reset your password.') . '</a>',

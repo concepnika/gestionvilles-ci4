@@ -4301,7 +4301,7 @@ class Gestion extends BaseController
             $sql = "SELECT CONCAT(prenom, ' ', nom) AS NomComplet, email, pass, id_user FROM webuser WHERE email = $email";
             if ($user = $this->db->query($sql)->getRow(0)) {
                 $data['nom'] = $user->NomComplet;
-                $data['password'] = '<a href="https://www.robert-daoust.ca/login/confirmeinfo?specco='.$user->pass.'&no='.$user->id_user.date('is').'">Cliquer ici pour r&eacute;initialiser votre mot de passe</a>';
+                $data['password'] = '<a href="'.base_url('login/confirmeinfo?specco='.$user->pass.'&no='.$user->id_user.date('is')).'">Cliquer ici pour r&eacute;initialiser votre mot de passe</a>';
     
                 $html = view('partials/password', $data);
                 $this->load->library('email');
