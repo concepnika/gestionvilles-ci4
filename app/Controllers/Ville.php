@@ -417,16 +417,13 @@ class Ville extends BaseController
                 $specco = substr($user_pass, 0, strlen($user_pass) - strlen($user->uniqueid));
             }
             if ($specco == $user->password) {
+                // timetoreset est une date d'EXPIRATION (envoi + 2 h,
+                // posée par sendPassword) — refusé si atteinte.
+                // Comparaison PHP↔PHP : sendPassword écrit aussi en
+                // heure PHP, cohérent quel que soit le fuseau.
                 $time1 = new \DateTime($user->timetoreset);
                 $time2 = new \DateTime(date('Y-m-d H:i:s'));
-                $timediff = $time1->diff($time2);
-                $diffhre = $timediff->format('%h');
-                $diffmin = $timediff->format('%i');
-                $diff = $diffmin;
-                if ($diffhre > 0) {
-                    $diff = 60 + $diffmin;
-                }
-                if (intval($diff) < 15) {
+                if ($time2 >= $time1) {
                     $datausager['showerr'] = ($this->sessLang() == 'fr')
                         ? 'Le d&eacute;lai pour la r&eacute;initialisation est expir&eacute; ou l\'information de validation est invalide.'
                         : 'The reset timeout has expired or the validation information is invalid.';

@@ -4245,10 +4245,9 @@ class Gestion extends BaseController
             $autorise = $sessionEmail !== '' && strcasecmp($sessionEmail, $valEmail) === 0;
             if (! $autorise) {
                 $row = $this->db->query(
-                    'SELECT timetoreset FROM webuser WHERE email = ' . $this->db->escape($valEmail)
+                    'SELECT TIMESTAMPDIFF(SECOND, timetoreset, NOW()) AS elapsed FROM webuser WHERE email = ' . $this->db->escape($valEmail)
                 )->getRow(0);
-                $ts = $row !== null ? strtotime((string) $row->timetoreset) : false;
-                $autorise = $ts !== false && (time() - $ts) <= 900;
+                $autorise = $row !== null && $row->elapsed !== null && (int) $row->elapsed <= 900;
             }
             if (! $autorise) {
                 return $this->response->setStatusCode(403)->setBody(
@@ -4337,19 +4336,15 @@ class Gestion extends BaseController
             $datausager['showerr'] = '';
             $passw = $this->input->post_get('specco', TRUE);
             $id_user = $this->db->escape(substr($this->input->post_get('no', TRUE), 0, -4));
-            $sql = "SELECT pass, id_user, timetoreset, email  FROM webuser WHERE id_user = $id_user";
+            // Écoulé calculé côté MySQL : timetoreset est écrit par NOW()
+            // et PHP peut être dans un autre fuseau (appTimezone).
+            $sql = "SELECT pass, id_user, timetoreset, email,
+                        TIMESTAMPDIFF(MINUTE, timetoreset, NOW()) AS min_ecoulees
+                        FROM webuser WHERE id_user = $id_user";
             if ($user = $this->db->query($sql)->getRow(0)) {
                 if ($passw == $user->pass) {
                     //----------------------------------------
-                    $time1 = new \DateTime($user->timetoreset);
-                    $time2 = new \DateTime(date('Y-m-d H:i:s'));
-                    $timediff = $time1->diff($time2);
-                    $diffhre = $timediff->format('%h');
-                    $diffmin = $timediff->format('%i');
-                    $diff = $diffmin;
-                    if ($diffhre > 0)
-                        $diff = 60 + $diffmin;
-                    if (intval($diff) > 15) {
+                    if ($user->min_ecoulees === null || (int) $user->min_ecoulees > 15) {
                         $datausager['showerr'] = 'Le d&eacute;lai pour la r&eacute;initialisation est expir&eacute; ou l\'information de validation est invalide.';
                         $datausager['menu'] = view('partials/menu_motpasse', $datausager);
                         echo view('partials/confirmation', $datausager);
